@@ -1,4 +1,8 @@
-"""Prometheus metrics for Perimeter Automation Platform."""
+"""Prometheus metrics for Perimeter Automation Platform.
+
+Only metrics the Flask process updates belong here: /metrics is served by Flask,
+so a counter bumped in the Celery worker process would never be scraped.
+"""
 
 from prometheus_client import Counter, Histogram, Gauge
 
@@ -15,28 +19,6 @@ HTTP_DURATION = Histogram(
     buckets=(0.01, 0.05, 0.1, 0.25, 0.5, 1.0, 2.5, 5.0, 10.0),
 )
 
-# ── VM Provisioning ───────────────────────────────────────────
-VM_PROVISIONS = Counter(
-    "perimeter_vm_provisions_total",
-    "Total VM provisioning operations",
-    ["vm_type", "status"],
-)
-VM_PROVISIONS_ACTIVE = Gauge(
-    "perimeter_vm_provisions_active",
-    "Currently running VM provisions",
-)
-
-# ── Playbook Runs ─────────────────────────────────────────────
-PLAYBOOK_RUNS = Counter(
-    "perimeter_playbook_runs_total",
-    "Total Ansible playbook runs",
-    ["playbook", "status"],
-)
-PLAYBOOK_RUNS_ACTIVE = Gauge(
-    "perimeter_playbook_runs_active",
-    "Currently running playbooks",
-)
-
 # ── Certificate Deployments ───────────────────────────────────
 CERT_DEPLOYS = Counter(
     "perimeter_cert_deploys_total",
@@ -49,13 +31,6 @@ VIP_OPERATIONS = Counter(
     "perimeter_vip_operations_total",
     "Total VIP create/destroy operations",
     ["action", "status"],
-)
-
-# ── Template Refreshes ────────────────────────────────────────
-TEMPLATE_REFRESHES = Counter(
-    "perimeter_template_refreshes_total",
-    "Total template refresh operations",
-    ["template", "status"],
 )
 
 # ── System Health ─────────────────────────────────────────────

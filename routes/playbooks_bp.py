@@ -148,5 +148,3 @@ def stream_output(session_id):
             "Connection": "keep-alive",
         },
     )
-
-    return Response(generate(), mimetype="text/event-stream")

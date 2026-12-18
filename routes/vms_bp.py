@@ -26,6 +26,7 @@ from .shared import (
     TF_VYOS_STATE_PATH,
     TF_VTHUNDER_TFVARS_PATH,
     api_error,
+    cluster_vm_health,
     get_vm_health,
     load_vm_track,
     pm_headers,
@@ -151,6 +152,8 @@ def api_vm_health(vmid):
 @vms_bp.route("/api/list_vms")
 def api_list_vms():
     vms = []
+    health_map = cluster_vm_health()  # one Proxmox call, not one per VM
+    _unknown = {"status": "error", "uptime": 0}
 
     tfvars_ip_map = {}
     for tfvars_path, config_key in [
@@ -184,7 +187,7 @@ def api_list_vms():
                         attrs = inst.get("attributes", {})
                         node = attrs.get("target_node", cfg.PM_NODE)
                         vid = attrs.get("vmid")
-                        health = get_vm_health(node, vid)
+                        health = health_map.get(int(vid), _unknown) if vid is not None else _unknown
                         vms.append({
                             "vm_id": vid, "name": attrs.get("name"),
                             "ip": attrs.get("ipconfig0", ""),
@@ -217,7 +220,7 @@ def api_list_vms():
 
                         started = attrs.get("started")
                         status = "running" if started else "stopped"
-                        health = get_vm_health(node, int(vid))
+                        health = health_map.get(int(vid), _unknown)
 
                         vms.append({
                             "vm_id": vid, "name": vm_name, "ip": ip,

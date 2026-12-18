@@ -81,91 +81,6 @@
       ]
     },
     {
-      "title": "Active Operations",
-      "type": "stat",
-      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 8 },
-      "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
-      "fieldConfig": {
-        "defaults": {
-          "color": { "mode": "thresholds" },
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              { "color": "green", "value": null },
-              { "color": "yellow", "value": 1 },
-              { "color": "red", "value": 3 }
-            ]
-          }
-        },
-        "overrides": []
-      },
-      "options": { "graphMode": "area", "textMode": "auto" },
-      "targets": [
-        {
-          "expr": "perimeter_vm_provisions_active",
-          "legendFormat": "VM Provisions",
-          "refId": "A"
-        },
-        {
-          "expr": "perimeter_playbook_runs_active",
-          "legendFormat": "Playbook Runs",
-          "refId": "B"
-        }
-      ]
-    },
-    {
-      "title": "VM Provisioning",
-      "type": "timeseries",
-      "gridPos": { "h": 8, "w": 8, "x": 0, "y": 16 },
-      "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
-      "fieldConfig": {
-        "defaults": {
-          "color": { "mode": "palette-classic" },
-          "custom": { "fillOpacity": 30, "lineWidth": 2, "drawStyle": "bars" },
-          "unit": "short"
-        },
-        "overrides": [
-          {
-            "matcher": { "id": "byRegexp", "options": ".*failed.*|.*error.*" },
-            "properties": [{ "id": "color", "value": { "mode": "fixed", "fixedColor": "red" } }]
-          }
-        ]
-      },
-      "targets": [
-        {
-          "expr": "increase(perimeter_vm_provisions_total[1h])",
-          "legendFormat": "{{vm_type}} - {{status}}",
-          "refId": "A"
-        }
-      ]
-    },
-    {
-      "title": "Playbook Runs",
-      "type": "timeseries",
-      "gridPos": { "h": 8, "w": 8, "x": 8, "y": 16 },
-      "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
-      "fieldConfig": {
-        "defaults": {
-          "color": { "mode": "palette-classic" },
-          "custom": { "fillOpacity": 30, "lineWidth": 2, "drawStyle": "bars" },
-          "unit": "short"
-        },
-        "overrides": [
-          {
-            "matcher": { "id": "byRegexp", "options": ".*failed.*" },
-            "properties": [{ "id": "color", "value": { "mode": "fixed", "fixedColor": "red" } }]
-          }
-        ]
-      },
-      "targets": [
-        {
-          "expr": "increase(perimeter_playbook_runs_total[1h])",
-          "legendFormat": "{{playbook}} - {{status}}",
-          "refId": "A"
-        }
-      ]
-    },
-    {
       "title": "Cert & VIP Operations",
       "type": "timeseries",
       "gridPos": { "h": 8, "w": 8, "x": 16, "y": 16 },
@@ -193,32 +108,6 @@
           "expr": "increase(perimeter_vip_operations_total[1h])",
           "legendFormat": "VIP {{action}} - {{status}}",
           "refId": "B"
-        }
-      ]
-    },
-    {
-      "title": "Template Refreshes",
-      "type": "timeseries",
-      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 24 },
-      "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
-      "fieldConfig": {
-        "defaults": {
-          "color": { "mode": "palette-classic" },
-          "custom": { "fillOpacity": 30, "lineWidth": 2, "drawStyle": "bars" },
-          "unit": "short"
-        },
-        "overrides": [
-          {
-            "matcher": { "id": "byRegexp", "options": ".*failed.*" },
-            "properties": [{ "id": "color", "value": { "mode": "fixed", "fixedColor": "red" } }]
-          }
-        ]
-      },
-      "targets": [
-        {
-          "expr": "increase(perimeter_template_refreshes_total[1h])",
-          "legendFormat": "{{template}} - {{status}}",
-          "refId": "A"
         }
       ]
     },

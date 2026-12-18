@@ -55,10 +55,17 @@ def _author(obj: dict) -> str:
     return (obj.get("user") or {}).get("login", "").lower()
 
 
+# Exact logins only: a substring match ('renovate' in login) let any account named
+# e.g. "my-renovate-fork" pass its PR off as a Renovate update. GitHub App "[bot]"
+# logins can't be registered by users.
+# shortcut: hosted Renovate app only; add the account name here for self-hosted Renovate.
+RENOVATE_LOGINS = {"renovate[bot]"}
+
+
 def _is_renovate(pr: dict) -> bool:
-    """A PR is Renovate's if authored by the renovate bot/account or labelled
-    'renovate'. Author is the reliable signal; the label may be absent."""
-    if "renovate" in _author(pr):
+    """A PR is Renovate's if authored by the Renovate bot or labelled 'renovate'
+    (only collaborators can label). Author is the reliable signal; the label may be absent."""
+    if _author(pr) in RENOVATE_LOGINS:
         return True
     return any(l.get("name") == "renovate" for l in pr.get("labels", []))
 
@@ -207,7 +214,7 @@ def get_data(force: bool = False) -> dict:
             if "pull_request" in it:
                 continue
             title = it.get("title", "").strip()
-            if (_author(it).find("renovate") >= 0
+            if (_author(it) in RENOVATE_LOGINS
                     and (title == DASHBOARD_TITLE or "dependency dashboard" in title.lower())):
                 dashboard = {"number": it.get("number"), "url": it.get("html_url", ""),
                              "updated_at": it.get("updated_at", "")}

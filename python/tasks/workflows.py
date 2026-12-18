@@ -18,8 +18,6 @@ import redis
 from axapi.utils import qlog_warning
 from celery_app import celery
 from config import cfg
-from utils.metrics import VM_PROVISIONS, VM_PROVISIONS_ACTIVE, PLAYBOOK_RUNS, \
-    PLAYBOOK_RUNS_ACTIVE, TEMPLATE_REFRESHES
 
 _redis = redis.Redis.from_url(cfg.REDIS_URL)
 
@@ -219,8 +217,6 @@ def _run_subprocess(task, cmd, cwd, env_extra=None, channel=None, capture_recap=
 def provision_vm(self, hostname, ip, vm_id, template, cpu, ram, disk, node,
                  vm_type, acos_version, bridges, template_id=0, include_dotfiles=True):
     """Provision a VM (Linux, vThunder, or VyOS)."""
-    VM_PROVISIONS_ACTIVE.inc()
-
     root_dir = str(cfg.ROOT_DIR)
     work_dir = os.path.join(root_dir, "python")
 
@@ -233,13 +229,8 @@ def provision_vm(self, hostname, ip, vm_id, template, cpu, ram, disk, node,
     ]
 
     # Read by playbooks/01-linux-bootstrap.yml (dotfiles + zsh login shell plays).
-    result = _run_subprocess(self, cmd, work_dir,
-                             env_extra={"PERIMETER_INCLUDE_DOTFILES": "1" if include_dotfiles else "0"})
-
-    VM_PROVISIONS.labels(vm_type=vm_type, status=result["status"]).inc()
-    VM_PROVISIONS_ACTIVE.dec()
-
-    return result
+    return _run_subprocess(self, cmd, work_dir,
+                           env_extra={"PERIMETER_INCLUDE_DOTFILES": "1" if include_dotfiles else "0"})
 
 
 # ── VM Destroy ───────────────────────────────────────────
@@ -296,8 +287,6 @@ def _playbook_is_localhost_only(playbook_path) -> bool:
 def run_playbook(self, playbook_path, inventory_path, group="", verbosity="",
                  ssh_key="~/.ssh/ansible_perimeter"):
     """Execute an Ansible playbook."""
-    PLAYBOOK_RUNS_ACTIVE.inc()
-
     cmd = [
         "ansible-playbook",
         "-i", inventory_path,
@@ -313,13 +302,7 @@ def run_playbook(self, playbook_path, inventory_path, group="", verbosity="",
     if verbosity:
         cmd.append(verbosity)
 
-    result = _run_subprocess(self, cmd, str(cfg.ROOT_DIR))
-
-    playbook_name = os.path.basename(playbook_path)
-    PLAYBOOK_RUNS.labels(playbook=playbook_name, status=result["status"]).inc()
-    PLAYBOOK_RUNS_ACTIVE.dec()
-
-    return result
+    return _run_subprocess(self, cmd, str(cfg.ROOT_DIR))
 
 
 # ── Node Update Execution (Updates page, Phase 2) ──────────
@@ -339,7 +322,6 @@ def run_node_update(self, playbook_path, inventory_path, group="",
     task_id = self.request.id
     playbook_name = os.path.basename(playbook_path)
     run_id = None
-    PLAYBOOK_RUNS_ACTIVE.inc()
     # Tag job metadata so the UI's global feed can surface UNATTENDED (scheduler-
     # fired) runs — which no drawer is listening for — without double-streaming
     # operator-triggered runs (those stay "ui").
@@ -371,7 +353,6 @@ def run_node_update(self, playbook_path, inventory_path, group="",
 
         result = _run_subprocess(self, cmd, str(cfg.ROOT_DIR), capture_recap=True,
                                  timeout=NODE_UPDATE_TIMEOUT)
-        PLAYBOOK_RUNS.labels(playbook=playbook_name, status=result["status"]).inc()
 
         # Snapshot kernels after; reboot = any targeted host's kernel changed
         t1 = node_updates.utcnow_iso()
@@ -402,7 +383,6 @@ def run_node_update(self, playbook_path, inventory_path, group="",
                 pass
         raise
     finally:
-        PLAYBOOK_RUNS_ACTIVE.dec()
         if lock_key and lock_token:
             try:
                 release_lock(lock_key, lock_token)
@@ -478,24 +458,7 @@ def refresh_template(self, template_name, node="goldfinger"):
         "--node", node,
     ]
 
-    result = _run_subprocess(self, cmd, root_dir)
-
-    TEMPLATE_REFRESHES.labels(template=template_name, status=result["status"]).inc()
-
-    return result
-
-
-# ── Certbot Operations ───────────────────────────────────
-
-@celery.task(bind=True, name="perimeter.run_certbot")
-def run_certbot(self, compose_path, service, cert_args):
-    """Run a certbot command via docker compose."""
-    cmd = [
-        "docker", "compose", "-f", compose_path,
-        "run", "--rm", service,
-    ] + cert_args
-
-    return _run_subprocess(self, cmd, os.path.dirname(compose_path))
+    return _run_subprocess(self, cmd, root_dir)
 
 
 # ── Fleet Orchestrator ───────────────────────────────────
@@ -547,9 +510,8 @@ def run_fleet(self, fleet_id, vms):
                 vm.get("acos_version", ""),
                 json.dumps(vm.get("bridges", ["vmbr0"])),
             ]
-            result = _run_subprocess(self, cmd, work_dir, task_id=task_id,
-                                     command_label=f"provision {vm_type} {hostname}")
-            VM_PROVISIONS.labels(vm_type=vm_type, status=result["status"]).inc()
+            _run_subprocess(self, cmd, work_dir, task_id=task_id,
+                            command_label=f"provision {vm_type} {hostname}")
 
     # Set initial "queued" status for all VMs
     for i, vm in enumerate(vms):

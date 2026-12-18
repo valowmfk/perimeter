@@ -16,7 +16,7 @@ urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
 from config import cfg
 from utils.qlog import setup_logging, new_correlation_id, get_correlation_id
 from utils.metrics import HTTP_REQUESTS, HTTP_DURATION
-from routes.shared import JOB_STATUS, cert_sessions, COMPLETED_TTL, install_source_allowlist
+from routes.shared import cert_sessions, COMPLETED_TTL, install_source_allowlist
 
 # Initialize structured logging early
 setup_logging(
@@ -57,13 +57,6 @@ def create_app() -> Flask:
     def _prune_stale_entries():
         now = time.time()
         cutoff = now - COMPLETED_TTL
-
-        stale_jobs = [
-            jid for jid, j in JOB_STATUS.items()
-            if j.get("_finished_at", 0) and j["_finished_at"] < cutoff
-        ]
-        for jid in stale_jobs:
-            del JOB_STATUS[jid]
 
         stale_certs = [
             sid for sid, s in cert_sessions.items()

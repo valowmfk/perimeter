@@ -12,9 +12,7 @@ from config import cfg
 from utils import vm_track
 
 # ── Shared mutable state ────────────────────────────────────
-JOB_STATUS = {}
 cert_sessions = {}
-running_processes = {}
 _netbox_cache = {"data": None, "ts": 0}
 
 # TTL for completed jobs and cert sessions (seconds)
@@ -264,6 +262,22 @@ def get_vm_health(node: str, vmid: int):
         return {"status": "error", "qmpstatus": "unknown", "uptime": 0}
 
 
+def cluster_vm_health() -> dict:
+    """{vmid: health} for every VM in one /cluster/resources call ({} if Proxmox is unreachable).
+    Same shape as get_vm_health, minus qmpstatus (not in this endpoint; the UI reads only status)."""
+    headers = pm_headers()
+    if not headers:
+        return {}
+    try:
+        r = requests.get(f"{PM_API_URL}/cluster/resources?type=vm", headers=headers,
+                         verify=False, timeout=5)
+        r.raise_for_status()
+        return {int(item["vmid"]): {"status": item.get("status", "unknown"), "uptime": item.get("uptime", 0)}
+                for item in r.json().get("data", []) if "vmid" in item}
+    except Exception:
+        return {}
+
+
 def list_proxmox_templates():
     """Query Proxmox API to discover templates and ACOS appliances."""
     headers = pm_headers()
@@ -271,7 +285,7 @@ def list_proxmox_templates():
         return []
     url = f"{PM_API_URL}/nodes/{cfg.PM_NODE}/qemu"
     try:
-        r = requests.get(url, headers=headers, verify=False)
+        r = requests.get(url, headers=headers, verify=False, timeout=5)
         data = r.json().get("data") or []
     except Exception:
         return []
