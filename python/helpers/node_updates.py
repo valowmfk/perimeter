@@ -25,6 +25,23 @@ SSH_KEY = "~/.ssh/ansible_perimeter"
 CHECK_PLAYBOOK = str(cfg.PLAYBOOK_DIR / "updates-check.yml")
 STATUS_DIR = cfg.ROOT_DIR / "state" / "node_update_status"
 DEFAULT_INVENTORY = str(cfg.INVENTORY_DIR / "inventory.yml")
+
+K3S_GROUP = "k8s_linux"
+
+
+def playbook_for_group(group: str):
+    """(playbook, None) or (None, error). k3s nodes only ever get the drain + serial:1
+    playbook, so a group that reaches them through children (e.g. production) is refused:
+    01-linux-updates would patch and reboot them in parallel, under another group's lock."""
+    from pathlib import Path
+    from utils.inventory_yaml import group_hosts
+
+    if group == K3S_GROUP:
+        return "k3s-updates.yml", None
+    inv = Path(DEFAULT_INVENTORY)
+    if group == "all" or group_hosts(group, inv) & group_hosts(K3S_GROUP, inv):
+        return None, f"group '{group}' includes the k3s nodes; update {K3S_GROUP} on its own"
+    return "01-linux-updates.yml", None
 # Default scope for Phase 1: the k3s control-plane group (k8s01-03).
 DEFAULT_GROUP = "k8s_linux"
 

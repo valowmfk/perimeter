@@ -203,6 +203,21 @@ def find_host_group(hostname: str, path: Path = INVENTORY_YAML) -> Optional[str]
     return None
 
 
+def group_hosts(group: str, path: Path = INVENTORY_YAML) -> set:
+    """Every host a group reaches through its own hosts and its children (this inventory
+    defines groups at the top level and references children by name)."""
+    data = _read_inventory(path)
+    hosts, seen, todo = set(), set(), [group]
+    while todo:
+        g = todo.pop()
+        node = data.get(g) if g not in seen else None
+        seen.add(g)
+        if isinstance(node, dict):
+            hosts |= set(node.get("hosts") or {})
+            todo += list(node.get("children") or {})
+    return hosts
+
+
 def list_staging_hosts(path: Path = INVENTORY_YAML) -> List[Dict[str, Any]]:
     """List all hosts in staging groups with their vars.
 

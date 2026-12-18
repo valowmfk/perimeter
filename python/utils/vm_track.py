@@ -1,28 +1,40 @@
 """VM tracking helpers — shared between workflow scripts and Flask routes."""
 from __future__ import annotations
 
+import fcntl
 import json
 import time
 from pathlib import Path
-from typing import Optional
+from typing import Any, Callable, Optional
+
+from utils.tfvars_io import _atomic_write
 
 VM_TRACK_FILE = Path(__file__).resolve().parent.parent.parent / "vm_track.json"
 
 
-def _load() -> dict:
-    if not VM_TRACK_FILE.exists():
+def _load(path=None) -> dict:
+    """Missing file = {}. A corrupt file raises: returning {} would drop every
+    protection flag and let the next save write that over the real data."""
+    path = Path(path or VM_TRACK_FILE)
+    if not path.exists():
         return {}
-    try:
-        return json.loads(VM_TRACK_FILE.read_text())
-    except Exception:
-        return {}
+    return json.loads(path.read_text())
 
 
-def _save(data: dict) -> None:
-    try:
-        VM_TRACK_FILE.write_text(json.dumps(data, indent=2))
-    except Exception:
-        pass
+def _save(data: dict, path=None) -> None:
+    _atomic_write(Path(path or VM_TRACK_FILE), data)
+
+
+def update(fn: Callable[[dict], Any], path=None) -> Any:
+    """Read-modify-write under an exclusive file lock (Flask and worker processes
+    both write this file). `fn` mutates the dict in place; its return is passed back."""
+    path = Path(path or VM_TRACK_FILE)
+    with open(f"{path}.lock", "w") as lock_fh:
+        fcntl.flock(lock_fh, fcntl.LOCK_EX)
+        data = _load(path)
+        result = fn(data)
+        _save(data, path)
+        return result
 
 
 def mark_needs_cleanup(
@@ -39,38 +51,28 @@ def mark_needs_cleanup(
     that triggers the full destroy chain (terraform destroy + DNS/Netbox/
     tfvars/inventory/SSH key removal).
     """
-    track = _load()
-    vid = str(vmid)
-    entry = track.setdefault(vid, {"first_seen": int(time.time())})
-    entry["last_seen"] = int(time.time())
-    entry["status"] = "needs_cleanup"
-    entry["cleanup_reason"] = reason
-    if hostname:
-        entry["hostname"] = hostname
-    if ip:
-        entry["ip"] = ip
-    if vm_type:
-        entry["vm_type"] = vm_type
-    _save(track)
+    def _mark(track):
+        entry = track.setdefault(str(vmid), {"first_seen": int(time.time())})
+        entry["last_seen"] = int(time.time())
+        entry["status"] = "needs_cleanup"
+        entry["cleanup_reason"] = reason
+        if hostname:
+            entry["hostname"] = hostname
+        if ip:
+            entry["ip"] = ip
+        if vm_type:
+            entry["vm_type"] = vm_type
+    update(_mark)
 
 
 def clear_cleanup_status(vmid: int) -> None:
     """Remove the needs_cleanup flag after successful cleanup or manual resolution."""
-    track = _load()
-    vid = str(vmid)
-    if vid in track:
-        track[vid].pop("status", None)
-        track[vid].pop("cleanup_reason", None)
-        track[vid].pop("hostname", None)
-        track[vid].pop("ip", None)
-        track[vid].pop("vm_type", None)
-        _save(track)
+    def _clear(track):
+        for key in ("status", "cleanup_reason", "hostname", "ip", "vm_type"):
+            track.get(str(vmid), {}).pop(key, None)
+    update(_clear)
 
 
 def remove_vm_tracking(vmid: int) -> None:
     """Remove a VM entry from tracking entirely (after full cleanup)."""
-    track = _load()
-    vid = str(vmid)
-    if vid in track:
-        del track[vid]
-        _save(track)
+    update(lambda track: track.pop(str(vmid), None))

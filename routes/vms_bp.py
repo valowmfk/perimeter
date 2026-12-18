@@ -29,7 +29,7 @@ from .shared import (
     get_vm_health,
     load_vm_track,
     pm_headers,
-    save_vm_track,
+    update_vm_track,
     validate_vm_params,
 )
 
@@ -224,16 +224,15 @@ def api_list_vms():
         except Exception:
             continue
 
-    track = load_vm_track()
     now = int(time.time())
+
+    def _touch(track):
+        for vm in vms:
+            track.setdefault(str(vm["vm_id"]), {"first_seen": now})["last_seen"] = now
+        return track
+    track = update_vm_track(_touch)
     for vm in vms:
-        vid = str(vm["vm_id"])
-        if vid not in track:
-            track[vid] = {"first_seen": now, "last_seen": now}
-        else:
-            track[vid]["last_seen"] = now
         vm["inventory_group"] = find_host_group(vm.get("name", "")) or ""
-    save_vm_track(track)
 
     return jsonify({"vms": vms, "track": track})
 
@@ -262,11 +261,13 @@ def api_vm_protect():
     data = request.get_json()
     vm_id = str(data.get("vm_id", ""))
     protected = bool(data.get("protected", False))
-    track = load_vm_track()
-    if vm_id not in track:
+    def _set(track):
+        if vm_id not in track:
+            return False
+        track[vm_id]["protected"] = protected
+        return True
+    if not update_vm_track(_set):
         return api_error(f"VM {vm_id} not found in tracking", 404)
-    track[vm_id]["protected"] = protected
-    save_vm_track(track)
     audit_log("vm_protect", f"VMID {vm_id}", f"protected={protected}")
     return jsonify({"ok": True, "vm_id": vm_id, "protected": protected})
 
@@ -275,7 +276,10 @@ def api_vm_protect():
 def api_destroy_vm():
     data = request.get_json()
     vm_id = data.get("vm_id")
-    track = load_vm_track()
+    try:
+        track = load_vm_track()
+    except Exception as e:
+        return api_error(f"vm_track.json unreadable, refusing to destroy: {e}", 503)
     if track.get(str(vm_id), {}).get("protected"):
         return Response(
             f"[PERIMETER] ✖ VM {vm_id} is PROTECTED. Disable protection first.\n",
@@ -569,9 +573,10 @@ def api_fleet_status(fleet_id):
 
 @vms_bp.route("/api/fleet/<fleet_id>/cancel", methods=["POST"])
 def api_fleet_cancel(fleet_id):
-    """Cancel all pending/running tasks in a fleet."""
+    """Cancel the fleet's VMs that have not started. run_fleet skips a VM whose job
+    status is 'cancelled'; the VM already building finishes (stopping Terraform
+    mid-apply would leave half-made VMs and state)."""
     import redis as _redis_mod
-    from celery_app import celery
 
     r = _redis_mod.Redis.from_url(cfg.REDIS_URL)
     fleet_raw = r.hgetall(f"perimeter:fleet:{fleet_id}")
@@ -580,23 +585,27 @@ def api_fleet_cancel(fleet_id):
         r.close()
         return api_error("Fleet not found", 404)
 
+    audit_log("fleet_cancel", fleet_id)
     fleet = {k.decode(): v.decode() for k, v in fleet_raw.items()}
     total = int(fleet.get("total", 0))
-    cancelled = 0
+    cancelled = running = 0
 
     for i in range(total):
         task_id = fleet.get(f"task_{i}_id", "")
-        job_meta = r.hgetall(f"perimeter:job:{task_id}")
-        status = job_meta.get(b"status", b"queued").decode() if job_meta else "queued"
-
-        if status in ("queued", "running"):
-            celery.control.revoke(task_id, terminate=True, signal="SIGTERM")
+        status = (r.hget(f"perimeter:job:{task_id}", "status") or b"queued").decode()
+        if status == "queued":
             r.hset(f"perimeter:job:{task_id}", "status", "cancelled")
             cancelled += 1
+        elif status == "running":
+            running += 1
 
     r.close()
 
+    message = f"Cancelled {cancelled} queued VM(s)"
+    if running:
+        message += f"; {running} already building will finish"
     return jsonify({
         "fleet_id": fleet_id,
         "cancelled": cancelled,
+        "message": message,
     })

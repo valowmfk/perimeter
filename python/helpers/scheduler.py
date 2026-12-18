@@ -25,6 +25,9 @@ from config import cfg
 
 DB_PATH = cfg.ROOT_DIR / "state" / "updates.db"
 DEFAULT_TZ = "America/Denver"
+# A window missed by more than this (worker down, group lock busy) is skipped, not run
+# late: a late run would patch and reboot at an hour nobody chose.
+STALE_AFTER = timedelta(hours=1)
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS node_update_schedules (
@@ -144,13 +147,19 @@ def due_schedules(now: datetime | None = None) -> list[dict]:
             "AND next_run <= ? ORDER BY next_run", (now_iso,)).fetchall()]
 
 
-def mark_fired(sid: int) -> None:
-    """Record a fire and roll next_run forward."""
+def is_stale(s: dict, now: datetime | None = None) -> bool:
+    due = datetime.strptime(s["next_run"], "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
+    return (now or _now()) - due > STALE_AFTER
+
+
+def mark_fired(sid: int, ran: bool = True) -> None:
+    """Roll next_run forward; record last_run only if the run was dispatched."""
     s = get_schedule(sid)
     if not s:
         return
     nxt = compute_next_run(s["frequency"], s["day_of_week"], s["hour"], s["minute"],
                            s["tz"], after=_now())
+    last = _iso(_now()) if ran else s["last_run"]
     with _db() as conn:
         conn.execute("UPDATE node_update_schedules SET last_run=?, next_run=? WHERE id=?",
-                     (_iso(_now()), nxt, int(sid)))
+                     (last, nxt, int(sid)))

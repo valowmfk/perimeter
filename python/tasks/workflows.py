@@ -4,13 +4,18 @@ Wraps subprocess calls and publishes stdout to Redis pub/sub
 for SSE streaming to the browser.
 """
 
+import ctypes
 import os
+import signal
 import subprocess
+import threading
 import time
+import uuid
 from datetime import datetime, timezone
 
 import redis
 
+from axapi.utils import qlog_warning
 from celery_app import celery
 from config import cfg
 from utils.metrics import VM_PROVISIONS, VM_PROVISIONS_ACTIVE, PLAYBOOK_RUNS, \
@@ -19,6 +24,36 @@ from utils.metrics import VM_PROVISIONS, VM_PROVISIONS_ACTIVE, PLAYBOOK_RUNS, \
 _redis = redis.Redis.from_url(cfg.REDIS_URL)
 
 RUN_LOG_DIR = cfg.ROOT_DIR / "state" / "run_logs"
+
+# Deadlines. A subprocess is killed at its timeout by a watchdog (the read loop can't
+# time out by itself); the Celery hard limit sits above it; the node-update lock TTL
+# above that, so a lock can never expire while its run is still alive.
+SUBPROCESS_TIMEOUT = 3600
+NODE_UPDATE_TIMEOUT = 6 * 3600
+NODE_UPDATE_LOCK_TTL = NODE_UPDATE_TIMEOUT + 900
+FLEET_MAX_VMS = 20  # matches the /api/fleet/deploy limit
+
+try:
+    _libc = ctypes.CDLL("libc.so.6", use_errno=True)
+except OSError:  # non-glibc: children just won't get the parent-death signal
+    _libc = None
+
+
+def _die_with_parent():
+    """Runs in the child before exec: SIGKILL it if the worker dies (Celery hard time
+    limit, revoke), so a killed task never leaves terraform/ansible running."""
+    if _libc is not None:
+        _libc.prctl(1, signal.SIGKILL)  # 1 = PR_SET_PDEATHSIG
+
+
+def release_lock(key, token):
+    """Delete a lock only if this run still owns it (never another run's lock)."""
+    _redis.eval("if redis.call('get', KEYS[1]) == ARGV[1] then return redis.call('del', KEYS[1]) end return 0",
+                1, key, token)
+
+
+def new_lock_token():
+    return uuid.uuid4().hex
 RUN_LOG_MAX_AGE_DAYS = 30
 
 # When this worker process started — the alerting heartbeat check stays quiet for
@@ -40,7 +75,8 @@ def _prune_run_logs(log_dir, max_age_days=RUN_LOG_MAX_AGE_DAYS):
         pass
 
 
-def _run_subprocess(task, cmd, cwd, env_extra=None, channel=None, capture_recap=False):
+def _run_subprocess(task, cmd, cwd, env_extra=None, channel=None, capture_recap=False,
+                    task_id=None, timeout=SUBPROCESS_TIMEOUT, command_label=None):
     """Run a subprocess and publish stdout to Redis pub/sub.
 
     Args:
@@ -51,11 +87,14 @@ def _run_subprocess(task, cmd, cwd, env_extra=None, channel=None, capture_recap=
         channel: Redis pub/sub channel (defaults to perimeter:task:<task_id>)
         capture_recap: keep the final Ansible "PLAY RECAP" block (bounded — only
             the last recap's host lines) and return it as result["recap"]
+        task_id: job id to use instead of task.request.id (fleet VMs share one task)
+        timeout: seconds before the subprocess is killed
+        command_label: job-list summary (default: first 3 argv items)
 
     Returns:
         dict with returncode and status (+ recap when capture_recap)
     """
-    task_id = task.request.id
+    task_id = task_id or task.request.id
     pub_channel = channel or f"perimeter:task:{task_id}"
 
     env = os.environ.copy()
@@ -79,7 +118,7 @@ def _run_subprocess(task, cmd, cwd, env_extra=None, channel=None, capture_recap=
     _redis.hset(f"perimeter:job:{task_id}", mapping={
         "status": "running",
         "started_at": str(time.time()),
-        "command": " ".join(cmd[:3]),  # brief command summary
+        "command": command_label or " ".join(cmd[:3]),  # brief command summary
         "channel": pub_channel,
     })
     _redis.expire(f"perimeter:job:{task_id}", 7200)  # 2 hour TTL
@@ -100,6 +139,8 @@ def _run_subprocess(task, cmd, cwd, env_extra=None, channel=None, capture_recap=
     except OSError:
         log_fh = None
 
+    proc = None
+    watchdog = None
     try:
         proc = subprocess.Popen(
             cmd,
@@ -109,7 +150,15 @@ def _run_subprocess(task, cmd, cwd, env_extra=None, channel=None, capture_recap=
             bufsize=1,
             cwd=cwd,
             env=env,
+            preexec_fn=_die_with_parent,
         )
+
+        def _timeout_kill():
+            _redis.publish(pub_channel, f"[PERIMETER] ERROR: Process killed after {timeout}s timeout")
+            proc.kill()
+        watchdog = threading.Timer(timeout, _timeout_kill)
+        watchdog.daemon = True
+        watchdog.start()
 
         for line in proc.stdout:
             s = line.rstrip()
@@ -126,12 +175,7 @@ def _run_subprocess(task, cmd, cwd, env_extra=None, channel=None, capture_recap=
                 elif in_recap and s.strip():
                     recap_lines.append(s)
 
-        try:
-            proc.wait(timeout=3600)
-        except subprocess.TimeoutExpired:
-            proc.kill()
-            _redis.publish(pub_channel, "[PERIMETER] ERROR: Process killed after timeout")
-
+        proc.wait()
         returncode = proc.returncode
         status = "success" if returncode == 0 else "failed"
 
@@ -139,6 +183,13 @@ def _run_subprocess(task, cmd, cwd, env_extra=None, channel=None, capture_recap=
         _redis.publish(pub_channel, f"[PERIMETER] ERROR: {e}")
         returncode = 1
         status = "error"
+    finally:
+        # Also on SoftTimeLimitExceeded / revoke, which skip the except above.
+        if watchdog is not None:
+            watchdog.cancel()
+        if proc is not None and proc.poll() is None:
+            proc.kill()
+            proc.wait()
 
     # Signal completion
     _redis.publish(pub_channel, "__COMPLETE__")
@@ -271,9 +322,10 @@ def run_playbook(self, playbook_path, inventory_path, group="", verbosity="",
 
 # ── Node Update Execution (Updates page, Phase 2) ──────────
 
-@celery.task(bind=True, name="perimeter.run_node_update")
+@celery.task(bind=True, name="perimeter.run_node_update",
+             soft_time_limit=NODE_UPDATE_TIMEOUT + 300, time_limit=NODE_UPDATE_TIMEOUT + 600)
 def run_node_update(self, playbook_path, inventory_path, group="",
-                    extra_vars=None, lock_key=None, triggered_by=""):
+                    extra_vars=None, lock_key=None, triggered_by="", lock_token=None):
     """Execute a node-update playbook with run history + kernel before/after.
 
     The route holds the concurrency lock; this task releases it when done.
@@ -315,7 +367,8 @@ def run_node_update(self, playbook_path, inventory_path, group="",
         if extra_vars:
             cmd += ["--extra-vars", json.dumps(extra_vars)]
 
-        result = _run_subprocess(self, cmd, str(cfg.ROOT_DIR), capture_recap=True)
+        result = _run_subprocess(self, cmd, str(cfg.ROOT_DIR), capture_recap=True,
+                                 timeout=NODE_UPDATE_TIMEOUT)
         PLAYBOOK_RUNS.labels(playbook=playbook_name, status=result["status"]).inc()
 
         # Snapshot kernels after; reboot = any targeted host's kernel changed
@@ -348,9 +401,9 @@ def run_node_update(self, playbook_path, inventory_path, group="",
         raise
     finally:
         PLAYBOOK_RUNS_ACTIVE.dec()
-        if lock_key:
+        if lock_key and lock_token:
             try:
-                _redis.delete(lock_key)
+                release_lock(lock_key, lock_token)
             except Exception:
                 pass
 
@@ -369,10 +422,20 @@ def scheduler_tick():
     fired = []
     for s in scheduler.due_schedules():
         group = s["group_name"]
+        playbook, err = node_updates.playbook_for_group(group)
+        if err:
+            qlog_warning("SCHEDULER", f"schedule '{s['name']}' skipped: {err}")
+            scheduler.mark_fired(s["id"], ran=False)  # next window, not a retry every minute
+            continue
+        if scheduler.is_stale(s):
+            qlog_warning("SCHEDULER", f"schedule '{s['name']}' skipped: window {s['next_run']} "
+                                      f"passed more than {scheduler.STALE_AFTER} ago")
+            scheduler.mark_fired(s["id"], ran=False)
+            continue
         lock_key = f"perimeter:nodeupdate:lock:{group}"
-        if not _redis.set(lock_key, "1", nx=True, ex=7200):
+        lock_token = new_lock_token()
+        if not _redis.set(lock_key, lock_token, nx=True, ex=NODE_UPDATE_LOCK_TTL):
             continue  # a run is already active for this group — try next tick
-        playbook = "k3s-updates.yml" if group == "k8s_linux" else "01-linux-updates.yml"
         extra = {"allow_reboot": bool(s["allow_reboot"])}
         if s["min_uptime_minutes"] is not None:
             extra["min_uptime_minutes"] = s["min_uptime_minutes"]
@@ -381,7 +444,7 @@ def scheduler_tick():
         run_node_update.delay(
             playbook_path=str(cfg.PLAYBOOK_DIR / playbook),
             inventory_path=node_updates.DEFAULT_INVENTORY,
-            group=group, extra_vars=extra, lock_key=lock_key,
+            group=group, extra_vars=extra, lock_key=lock_key, lock_token=lock_token,
             triggered_by=f"schedule:{s['name']}",
         )
         scheduler.mark_fired(s["id"])
@@ -435,7 +498,9 @@ def run_certbot(self, compose_path, service, cert_args):
 
 # ── Fleet Orchestrator ───────────────────────────────────
 
-@celery.task(bind=True, name="perimeter.run_fleet")
+@celery.task(bind=True, name="perimeter.run_fleet",
+             soft_time_limit=FLEET_MAX_VMS * SUBPROCESS_TIMEOUT + 300,
+             time_limit=FLEET_MAX_VMS * SUBPROCESS_TIMEOUT + 600)
 def run_fleet(self, fleet_id, vms):
     """Orchestrate fleet deployment — sequential within each VM type, parallel across types.
 
@@ -456,20 +521,14 @@ def run_fleet(self, fleet_id, vms):
         type_groups[vm_type].append((i, vm))
 
     def run_group(vm_type, group_vms):
-        """Run VMs of the same type sequentially."""
+        """Run VMs of the same type sequentially; skip any the operator cancelled."""
         for idx, vm in group_vms:
             task_id = f"{fleet_id}-vm-{idx}"
             hostname = vm.get("hostname", "").strip()
-            pub_channel = f"perimeter:task:{task_id}"
-
-            # Set job metadata
-            _redis.hset(f"perimeter:job:{task_id}", mapping={
-                "status": "running",
-                "started_at": str(time.time()),
-                "command": f"provision {vm_type} {hostname}",
-                "channel": pub_channel,
-            })
-            _redis.expire(f"perimeter:job:{task_id}", 7200)
+            if _redis.hget(f"perimeter:job:{task_id}", "status") == b"cancelled":
+                _redis.publish(f"perimeter:task:{task_id}", "[PERIMETER] Cancelled before start — skipped")
+                _redis.publish(f"perimeter:task:{task_id}", "__COMPLETE__")
+                continue
 
             cmd = [
                 "python3", f"workflows/provision_{vm_type}.py",
@@ -486,40 +545,9 @@ def run_fleet(self, fleet_id, vms):
                 vm.get("acos_version", ""),
                 json.dumps(vm.get("bridges", ["vmbr0"])),
             ]
-
-            env = os.environ.copy()
-            if "SOPS_AGE_KEY_FILE" not in env:
-                age_key = os.path.expanduser("~/.config/sops/age/keys.txt")
-                if os.path.exists(age_key):
-                    env["SOPS_AGE_KEY_FILE"] = age_key
-            env["PERIMETER_CORRELATION_ID"] = task_id
-
-            try:
-                proc = subprocess.Popen(
-                    cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                    text=True, bufsize=1, cwd=work_dir, env=env,
-                )
-
-                for line in proc.stdout:
-                    _redis.publish(pub_channel, line.rstrip())
-
-                proc.wait(timeout=3600)
-                returncode = proc.returncode
-                status = "success" if returncode == 0 else "failed"
-
-            except Exception as e:
-                _redis.publish(pub_channel, f"[PERIMETER] ERROR: {e}")
-                returncode = 1
-                status = "error"
-
-            _redis.publish(pub_channel, "__COMPLETE__")
-            _redis.hset(f"perimeter:job:{task_id}", mapping={
-                "status": status,
-                "finished_at": str(time.time()),
-                "returncode": str(returncode),
-            })
-
-            VM_PROVISIONS.labels(vm_type=vm_type, status=status).inc()
+            result = _run_subprocess(self, cmd, work_dir, task_id=task_id,
+                                     command_label=f"provision {vm_type} {hostname}")
+            VM_PROVISIONS.labels(vm_type=vm_type, status=result["status"]).inc()
 
     # Set initial "queued" status for all VMs
     for i, vm in enumerate(vms):
@@ -541,6 +569,6 @@ def run_fleet(self, fleet_id, vms):
 
     # Wait for all groups to complete
     for t in threads:
-        t.join(timeout=7200)
+        t.join()  # each VM is bounded by SUBPROCESS_TIMEOUT
 
     return {"fleet_id": fleet_id, "total": len(vms), "status": "complete"}

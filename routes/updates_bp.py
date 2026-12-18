@@ -23,16 +23,10 @@ updates_bp = Blueprint("updates", __name__)
 
 _redis = redis.Redis.from_url(cfg.REDIS_URL)
 
-# Node track is EXECUTE-only through these two vetted playbooks. k8s_linux uses
-# the quorum-safe k3s playbook (serial:1 lives inside it); everything else uses
-# the universal linux updater. No arbitrary playbook is runnable here.
-NODE_PLAYBOOKS = {"k8s_linux": "k3s-updates.yml"}
-DEFAULT_NODE_PLAYBOOK = "01-linux-updates.yml"
+# Node track is EXECUTE-only through two vetted playbooks, chosen by
+# helpers.node_updates.playbook_for_group (shared with the scheduler).
+# No arbitrary playbook is runnable here.
 ALLOWED_NODE_PLAYBOOKS = {"k3s-updates.yml", "01-linux-updates.yml"}
-
-
-def _playbook_for_group(group: str) -> str:
-    return NODE_PLAYBOOKS.get(group, DEFAULT_NODE_PLAYBOOK)
 
 
 def _argocd_block(force: bool = False) -> dict:
@@ -121,7 +115,9 @@ def api_updates_nodes_run():
     if not group or not is_safe_filename(group):
         return api_error("A valid inventory group is required")
 
-    playbook = _playbook_for_group(group)
+    playbook, err = node_updates.playbook_for_group(group)
+    if err:
+        return api_error(err)
     if playbook not in ALLOWED_NODE_PLAYBOOKS:
         return api_error("Update playbook not permitted", 403)
     playbook_path = str(cfg.PLAYBOOK_DIR / playbook)
@@ -144,12 +140,13 @@ def api_updates_nodes_run():
             return api_error("drain_timeout_seconds must be an integer")
 
     # Concurrency guard: one node update per group at a time (cluster safety).
+    from tasks.workflows import NODE_UPDATE_LOCK_TTL, new_lock_token, run_node_update
     lock_key = f"perimeter:nodeupdate:lock:{group}"
-    if not _redis.set(lock_key, "1", nx=True, ex=7200):
+    lock_token = new_lock_token()
+    if not _redis.set(lock_key, lock_token, nx=True, ex=NODE_UPDATE_LOCK_TTL):
         return api_error("A node update is already running for this group", 409)
 
     audit_log("updates_node_run", playbook, f"group={group} vars={extra_vars}")
-    from tasks.workflows import run_node_update
     try:
         task = run_node_update.delay(
             playbook_path=playbook_path,
@@ -157,6 +154,7 @@ def api_updates_nodes_run():
             group=group,
             extra_vars=extra_vars,
             lock_key=lock_key,
+            lock_token=lock_token,
             triggered_by="ui",
         )
     except Exception as e:
@@ -296,6 +294,10 @@ def api_updates_schedules_create():
         return api_error("A schedule name (<=60 chars) is required")
     if not group or not is_safe_filename(group):
         return api_error("A valid inventory group is required")
+    from helpers import node_updates
+    _, err = node_updates.playbook_for_group(group)
+    if err:
+        return api_error(err)
     if frequency not in ("daily", "weekly"):
         return api_error("frequency must be 'daily' or 'weekly'")
     try:

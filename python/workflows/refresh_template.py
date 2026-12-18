@@ -16,6 +16,7 @@ import socket
 import subprocess
 import sys
 import time
+import zlib
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
@@ -225,7 +226,8 @@ def refresh_template(template_name: str, node: str = None):
         "ubuntu22-template": 58001,
         "rhel9-template": 58002,
     }
-    temp_vmid = TEMP_VMID_MAP.get(template_name, 58000 + abs(hash(template_name)) % 100)
+    # crc32, not hash(): hash() of a str changes every process, so the fallback VMID wandered.
+    temp_vmid = TEMP_VMID_MAP.get(template_name, 58000 + zlib.crc32(template_name.encode()) % 100)
 
     # Safety: temp VMID must NEVER equal the template VMID
     if temp_vmid == template_vmid:
@@ -233,14 +235,17 @@ def refresh_template(template_name: str, node: str = None):
 
     log_step("Discover template", True, f"VMID={template_vmid}, temp={temp_vmid}")
 
-    # Check if temp VM already exists (leftover from failed refresh)
-    try:
-        _pm_get(f"/nodes/{node}/qemu/{temp_vmid}/status/current")
-        log(f"Temp VM {temp_vmid} already exists — cleaning up")
+    # A VM already at the temp VMID is deleted only if it is our own leftover from a failed
+    # refresh (same temp name, not a template). Anything else is someone's VM: stop.
+    existing = next((vm for vm in vms if vm.get("vmid") == temp_vmid), None)
+    if existing:
+        if existing.get("name") != f"refresh-{template_name}" or existing.get("template", 0) == 1:
+            log_step("Check temp VMID", False,
+                     f"VMID {temp_vmid} is in use by '{existing.get('name')}'; not deleting it")
+            return results
+        log(f"Leftover temp VM {temp_vmid} from a failed refresh — cleaning up")
         _cleanup_temp_vm(node, temp_vmid)
         time.sleep(3)
-    except Exception:
-        pass  # Expected — temp VM shouldn't exist
 
     # 1. Clone template
     try:

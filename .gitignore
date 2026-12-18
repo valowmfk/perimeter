@@ -37,6 +37,7 @@ Test results.md
 logs/
 data/
 vm_track.json
+vm_track.json.lock
 template_refresh.json
 celerybeat-schedule*
 state/

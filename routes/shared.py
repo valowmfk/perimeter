@@ -3,13 +3,13 @@
 import ipaddress
 import os
 import re
-import json
 import time
 import yaml
 import requests
 from flask import abort, jsonify, request
 
 from config import cfg
+from utils import vm_track
 
 # ── Shared mutable state ────────────────────────────────────
 JOB_STATUS = {}
@@ -171,21 +171,13 @@ def is_safe_filename(filename):
 # ── VM tracking ─────────────────────────────────────────────
 
 def load_vm_track():
-    if not os.path.exists(VM_TRACK_FILE):
-        return {}
-    try:
-        with open(VM_TRACK_FILE, "r") as f:
-            return json.load(f)
-    except Exception:
-        return {}
+    """Raises on a corrupt file (fail closed: protection flags must not vanish)."""
+    return vm_track._load(VM_TRACK_FILE)
 
 
-def save_vm_track(data: dict):
-    try:
-        with open(VM_TRACK_FILE, "w") as f:
-            json.dump(data, f, indent=2)
-    except Exception:
-        pass
+def update_vm_track(fn):
+    """Locked read-modify-write of vm_track.json; see utils.vm_track.update."""
+    return vm_track.update(fn, VM_TRACK_FILE)
 
 
 # ── Playbook / Inventory helpers ────────────────────────────
