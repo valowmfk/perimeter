@@ -372,12 +372,21 @@
             mode: "0755"
           when: ansible_architecture == "x86_64"
 
+        # ~/.config must be a real directory: if it doesn't exist, stow "folds" it into a
+        # single symlink to the repo, and every app's settings (and anything secret)
+        # then land inside the dotfiles clone, which also blocks the next clone update.
+        - name: Real ~/.config directory
+          become_user: "{{ user }}"
+          file:
+            path: "/home/{{ user }}/.config"
+            state: directory
+            mode: "0755"
+
         - name: Stow dotfiles packages
           become_user: "{{ user }}"
           shell: |
             cd {{ dotdir }}
-            stow config
-            stow zsh
+            stow --no-folding config zsh
           args:
             executable: /bin/bash
           when: git_check is succeeded and stow_check is succeeded
