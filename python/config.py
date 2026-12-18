@@ -103,6 +103,15 @@ class Config:
     # VM tracking
     VM_TRACK_FILE: Path = field(init=False)
 
+    # Runtime state (see __post_init__)
+    STATE_DIR: Path = field(init=False)
+    DB_PATH: Path = field(init=False)
+    RUN_LOG_DIR: Path = field(init=False)
+    LOG_DIR: Path = field(init=False)
+    DATA_DIR: Path = field(init=False)
+    TF_WORK_DIR: Path = field(init=False)
+    GENERATED_PLAYBOOK_DIR: Path = field(init=False)
+
     # ── Proxmox ─────────────────────────────────────────────────
     PM_API_URL: str = field(
         default_factory=lambda: os.getenv(
@@ -252,21 +261,32 @@ class Config:
         self.HELPERS_SCRIPT_DIR = self.SCRIPTS_DIR / "helpers"
         self.PLAYBOOK_DIR = self.ROOT_DIR / "playbooks"
         self.PLAYBOOK_TEMPLATE_DIR = self.ROOT_DIR / "playbook_templates"
-        self.INVENTORY_DIR = self.ROOT_DIR / "inventories"
-        self.TERRAFORM_DIR = self.ROOT_DIR / "terraform"
-        self.CERTIFICATE_DIR = self.ROOT_DIR / "certificates"
+        self.TERRAFORM_DIR = self.ROOT_DIR / "terraform"   # Terraform *code* (*.tf, modules/)
         self.WEB_DIR = self.ROOT_DIR / "web"
 
-        # Terraform workspace paths
-        self.TF_LINUX_STATE_PATH = self.TERRAFORM_DIR / "linux_vm" / "terraform-linux.tfstate"
-        self.TF_VTHUNDER_STATE_PATH = self.TERRAFORM_DIR / "vthunder_vm" / "terraform-vthunder.tfstate"
-        self.TF_VYOS_STATE_PATH = self.TERRAFORM_DIR / "vyos_vm" / "terraform.tfstate"
-        self.TF_LINUX_TFVARS_PATH = self.TERRAFORM_DIR / "linux_vm" / "perimeter-linux.auto.tfvars.json"
-        self.TF_VTHUNDER_TFVARS_PATH = self.TERRAFORM_DIR / "vthunder_vm" / "perimeter-vthunder.auto.tfvars.json"
-        self.TF_VYOS_TFVARS_PATH = self.TERRAFORM_DIR / "vyos_vm" / "perimeter-vyos.auto.tfvars.json"
+        # Everything the app WRITES lives under STATE_DIR, so the code tree can be
+        # root-owned and read-only to the service. Default = ROOT_DIR (the old
+        # single-tree layout); installs set PERIMETER_STATE_DIR=/var/lib/perimeter.
+        self.STATE_DIR = Path(os.getenv("PERIMETER_STATE_DIR") or self.ROOT_DIR)
+        self.INVENTORY_DIR = self.STATE_DIR / "inventories"
+        self.CERTIFICATE_DIR = self.STATE_DIR / "certificates"
+        self.DB_PATH = self.STATE_DIR / "state" / "updates.db"
+        self.RUN_LOG_DIR = self.STATE_DIR / "state" / "run_logs"
+        self.LOG_DIR = self.STATE_DIR / "logs"
+        self.DATA_DIR = self.STATE_DIR / "data"
+        self.VM_TRACK_FILE = self.STATE_DIR / "vm_track.json"
+        # Generated (cert) and operator-added playbooks; the code's playbooks stay read-only.
+        self.GENERATED_PLAYBOOK_DIR = self.STATE_DIR / "playbooks"
+        # Terraform runs here (utils.terraform_runner.tf_workspace): state, tfvars,
+        # credentials and .terraform/ land in it; the *.tf files are symlinked in.
+        self.TF_WORK_DIR = self.STATE_DIR / "terraform"
 
-        # VM tracking
-        self.VM_TRACK_FILE = self.ROOT_DIR / "vm_track.json"
+        self.TF_LINUX_STATE_PATH = self.TF_WORK_DIR / "linux_vm" / "terraform-linux.tfstate"
+        self.TF_VTHUNDER_STATE_PATH = self.TF_WORK_DIR / "vthunder_vm" / "terraform-vthunder.tfstate"
+        self.TF_VYOS_STATE_PATH = self.TF_WORK_DIR / "vyos_vm" / "terraform.tfstate"
+        self.TF_LINUX_TFVARS_PATH = self.TF_WORK_DIR / "linux_vm" / "perimeter-linux.auto.tfvars.json"
+        self.TF_VTHUNDER_TFVARS_PATH = self.TF_WORK_DIR / "vthunder_vm" / "perimeter-vthunder.auto.tfvars.json"
+        self.TF_VYOS_TFVARS_PATH = self.TF_WORK_DIR / "vyos_vm" / "perimeter-vyos.auto.tfvars.json"
 
     @property
     def cert_domains(self) -> Dict[str, dict]:

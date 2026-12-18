@@ -23,6 +23,7 @@ from .audit import audit_log
 from .shared import (
     ALLOWED_CERT_FILES,
     CERT_DOMAINS,
+    GENERATED_PLAYBOOK_DIR,
     PLAYBOOK_DIR,
     PLAYBOOK_TEMPLATE_DIR,
     ROOT_DIR,
@@ -68,7 +69,9 @@ def _playbook_target(name: str):
         return None, None, "Invalid playbook filename"
     if not name.endswith((".yml", ".yaml")):
         name += ".yml"
-    path = os.path.join(PLAYBOOK_DIR, name)
+    if os.path.exists(os.path.join(PLAYBOOK_DIR, name)) and PLAYBOOK_DIR != GENERATED_PLAYBOOK_DIR:
+        return None, None, f"Playbook '{name}' is a built-in playbook; choose another name"
+    path = os.path.join(GENERATED_PLAYBOOK_DIR, name)
     if os.path.exists(path):
         with open(path) as f:
             head = f.read(400)
@@ -543,6 +546,7 @@ def cert_execute():
                 cert_sessions[session_id]["output"].append("\n✅ Certificate operation completed successfully!")
                 if playbook_path:
                     playbook_content = generate_cert_playbook(base_domain, domains, config["cert_path"])
+                    os.makedirs(os.path.dirname(playbook_path), exist_ok=True)
                     with open(playbook_path, "w") as f:
                         f.write(playbook_content)
                     cert_sessions[session_id]["output"].append(f"\n📄 Ansible playbook created: {playbook_path}")
@@ -639,13 +643,14 @@ def api_generate_cert_playbook():
     except Exception as e:
         return api_error(f"Template rendering failed: {str(e)}", 500)
 
-    real_playbook_dir = os.path.realpath(PLAYBOOK_DIR)
+    os.makedirs(GENERATED_PLAYBOOK_DIR, exist_ok=True)
+    real_playbook_dir = os.path.realpath(GENERATED_PLAYBOOK_DIR)
     if not os.path.realpath(playbook_path).startswith(real_playbook_dir + os.sep):
         return api_error("Invalid playbook path", 403)
 
     archived_file = None
     if os.path.exists(playbook_path):
-        archive_dir = os.path.join(PLAYBOOK_DIR, "_archive")
+        archive_dir = os.path.join(GENERATED_PLAYBOOK_DIR, "_archive")
         os.makedirs(archive_dir, exist_ok=True)
         archive_timestamp = dt.datetime.now().strftime("%Y-%m-%d_%H-%M-%S")
         archive_name = f"{os.path.splitext(playbook_name)[0]}_{archive_timestamp}.yml"

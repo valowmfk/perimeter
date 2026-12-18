@@ -26,7 +26,7 @@ from axapi.utils import qlog, qlog_success, qlog_error, qlog_warning
 
 COMPONENT = "TPL-REFRESH"
 TEMP_VMID_OFFSET = 50000
-REFRESH_LOG_FILE = os.path.join(os.path.dirname(__file__), "..", "..", "data", "template_refresh.json")
+REFRESH_LOG_FILE = str(cfg.DATA_DIR / "template_refresh.json")
 PLAYBOOK_DIR = os.path.join(cfg.ROOT_DIR, "playbooks")
 SSH_KEY = os.getenv("PERIMETER_SSH_KEY", os.path.expanduser("~/.ssh/ansible_perimeter"))
 SSH_USER = os.getenv("PERIMETER_SSH_USER", os.getenv("USER", "perimeter"))

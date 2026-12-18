@@ -12,8 +12,9 @@ from ruamel.yaml import YAML
 T = TypeVar("T")
 
 # Paths
-ROOT_DIR = Path(__file__).resolve().parent.parent.parent
-INVENTORY_YAML = ROOT_DIR / "inventories" / "inventory.yml"
+from config import cfg
+
+INVENTORY_YAML = cfg.INVENTORY_DIR / "inventory.yml"
 
 # Round-trip YAML preserves comments, key order, and formatting
 _yaml = YAML()

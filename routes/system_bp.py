@@ -11,7 +11,6 @@ from config import cfg
 from utils.metrics import VIP_OPERATIONS
 from .shared import (
     PM_API_URL,
-    TERRAFORM_DIR,
     api_error,
     get_node_bridges,
     get_vthunder_host_credentials,
@@ -93,8 +92,8 @@ def api_system_status():
         pihole = {"status": "error", "label": "unreachable"}
 
     # Terraform lock
-    linux_lock = os.path.join(TERRAFORM_DIR, "linux_vm", "terraform-linux.tfstate.lock.info")
-    vthunder_lock = os.path.join(TERRAFORM_DIR, "vthunder_vm", "terraform-vthunder.tfstate.lock.info")
+    linux_lock = os.path.join(cfg.TF_WORK_DIR, "linux_vm", "terraform-linux.tfstate.lock.info")
+    vthunder_lock = os.path.join(cfg.TF_WORK_DIR, "vthunder_vm", "terraform-vthunder.tfstate.lock.info")
     if os.path.exists(linux_lock) or os.path.exists(vthunder_lock):
         terraform = {"status": "locked", "label": "locked"}
     else:
@@ -421,7 +420,7 @@ def api_proxmox_templates():
 
     # Load refresh timestamps
     import json as _json
-    refresh_log_path = os.path.join(cfg.ROOT_DIR, "data", "template_refresh.json")
+    refresh_log_path = os.path.join(cfg.DATA_DIR, "template_refresh.json")
     refresh_timestamps = {}
     try:
         with open(refresh_log_path) as f:

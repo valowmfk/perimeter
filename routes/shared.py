@@ -33,6 +33,7 @@ LINUX_SCRIPT_DIR = str(cfg.LINUX_SCRIPT_DIR)
 VTHUNDER_SCRIPT_DIR = str(cfg.VTHUNDER_SCRIPT_DIR)
 HELPERS_SCRIPT_DIR = str(cfg.HELPERS_SCRIPT_DIR)
 PLAYBOOK_DIR = str(cfg.PLAYBOOK_DIR)
+GENERATED_PLAYBOOK_DIR = str(cfg.GENERATED_PLAYBOOK_DIR)
 PLAYBOOK_TEMPLATE_DIR = str(cfg.PLAYBOOK_TEMPLATE_DIR)
 INVENTORY_DIR = str(cfg.INVENTORY_DIR)
 TERRAFORM_DIR = str(cfg.TERRAFORM_DIR)
@@ -181,12 +182,21 @@ def update_vm_track(fn):
 # ── Playbook / Inventory helpers ────────────────────────────
 
 def list_playbooks():
-    if not os.path.isdir(PLAYBOOK_DIR):
-        return []
-    return sorted(
-        f for f in os.listdir(PLAYBOOK_DIR)
-        if f.endswith((".yml", ".yaml"))
-    )
+    """Code playbooks plus generated/operator-added ones (same dir in the default layout)."""
+    names = set()
+    for d in (PLAYBOOK_DIR, GENERATED_PLAYBOOK_DIR):
+        if os.path.isdir(d):
+            names.update(f for f in os.listdir(d) if f.endswith((".yml", ".yaml")))
+    return sorted(names)
+
+
+def resolve_playbook(name):
+    """Path of playbook `name` (already is_safe_filename-checked), code dir first, or None."""
+    for d in (PLAYBOOK_DIR, GENERATED_PLAYBOOK_DIR):
+        path = os.path.join(d, name)
+        if os.path.realpath(path).startswith(os.path.realpath(d) + os.sep) and os.path.isfile(path):
+            return path
+    return None
 
 
 def list_inventories():

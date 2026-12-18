@@ -39,6 +39,10 @@ cd "$INSTALL_DIR"
 SVC_USER="$(stat -c %U "$INSTALL_DIR")"
 as_svc() { runuser -u "$SVC_USER" -- "$@"; }
 
+# State dir (runtime data) if this install uses one: root-owned code + /var/lib/perimeter.
+STATE_DIR="$(systemctl show -p Environment --value perimeter 2>/dev/null | tr ' ' '\n' | sed -n 's/^PERIMETER_STATE_DIR=//p')"
+[[ -z "$STATE_DIR" && -f /etc/perimeter-env ]] && STATE_DIR="$(sed -n 's/^PERIMETER_STATE_DIR=//p' /etc/perimeter-env | tail -1)"
+
 # ── Read current version ────────────────────────────────────
 OLD_VERSION="unknown"
 if [[ -f VERSION ]]; then
@@ -82,12 +86,22 @@ fi
 
 # ── Step 3: Initialize Terraform providers ──────────────────
 info "Initializing Terraform providers..."
+if [[ -n "$STATE_DIR" && "$STATE_DIR" != "$INSTALL_DIR" ]]; then
+    info "  Terraform runs in $STATE_DIR/terraform; each provision runs terraform init there — skipping"
+else
 for ws in linux_vm vthunder_vm vyos_vm; do
     ws_dir="$INSTALL_DIR/terraform/$ws"
     if [[ -f "$ws_dir/main.tf" ]]; then
         as_svc terraform -chdir="$ws_dir" init -upgrade -input=false > /dev/null 2>&1 && ok "  $ws" || warn "  $ws — init failed (non-fatal)"
     fi
 done
+fi
+
+# ── Step 3b: Precompile bytecode for a root-owned (read-only) code tree ──
+if [[ "$SVC_USER" == "root" ]]; then
+    PY="$INSTALL_DIR/venv/bin/python3"; [[ -x "$PY" ]] || PY=python3
+    "$PY" -m compileall -q "$INSTALL_DIR" > /dev/null 2>&1 && ok "Bytecode compiled" || warn "compileall failed (non-fatal)"
+fi
 
 # ── Step 4: Check for missing worker service ─────────────────
 if [[ ! -f /etc/systemd/system/perimeter-worker.service ]]; then

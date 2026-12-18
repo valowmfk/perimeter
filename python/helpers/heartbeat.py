@@ -23,7 +23,7 @@ from axapi.utils import qlog, qlog_error
 from config import cfg
 
 COMPONENT = "ALERTS"
-DB_PATH = cfg.ROOT_DIR / "state" / "updates.db"
+DB_PATH = cfg.DB_PATH
 
 STALE_SECONDS = 600       # no heartbeat for >10 min ⇒ pipeline DOWN
 RENOTIFY_SECONDS = 14400  # re-page at most every 4h while still down

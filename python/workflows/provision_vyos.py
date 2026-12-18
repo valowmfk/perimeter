@@ -30,15 +30,16 @@ from axapi.utils import qlog, qlog_success, qlog_warning, qlog_error
 from utils.qlog import init_correlation_id_from_env
 from utils.sops_env import load_env
 from utils.tfvars_io import merge_vm_config
-from utils.terraform_runner import terraform_init, terraform_apply
+from config import cfg
+from utils.terraform_runner import terraform_init, terraform_apply, tf_workspace
 from utils.ssh_waiter import wait_for_ssh as _shared_wait_for_ssh
 from utils.parse_args import parse_bridges_arg
 
 COMPONENT = "VYOS-PROV"
 
 # Workspace-specific Terraform directory
-TF_DIR = ROOT_DIR / "terraform" / "vyos_vm"
-TFVARS_PATH = TF_DIR / "perimeter-vyos.auto.tfvars.json"
+TF_DIR = tf_workspace("vyos_vm")  # code dir, or its state-dir workspace
+TFVARS_PATH = cfg.TF_VYOS_TFVARS_PATH
 DEFAULT_ENV_FILE = str(ROOT_DIR / "secrets" / "perimeter.enc.env")
 
 # Fallback defaults

@@ -20,7 +20,7 @@ from routes.shared import cert_sessions, COMPLETED_TTL, install_source_allowlist
 
 # Initialize structured logging early
 setup_logging(
-    log_dir=cfg.ROOT_DIR / "logs",
+    log_dir=cfg.LOG_DIR,
     log_file=cfg.LOG_FILE,
     max_bytes=cfg.LOG_MAX_BYTES,
     backup_count=cfg.LOG_BACKUP_COUNT,

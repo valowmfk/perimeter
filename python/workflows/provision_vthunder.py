@@ -29,15 +29,16 @@ from axapi.utils import qlog, qlog_success, qlog_warning, qlog_error
 from utils.qlog import init_correlation_id_from_env
 from utils.sops_env import load_env
 from utils.tfvars_io import merge_vm_config
-from utils.terraform_runner import terraform_init, terraform_apply, terraform_output_json
+from config import cfg
+from utils.terraform_runner import terraform_init, terraform_apply, terraform_output_json, tf_workspace
 from utils.parse_args import parse_bridges_arg
 from workflows.dhcp_scanner import discover_dhcp_ip
 
 COMPONENT = "VTH-PROV"
 
 # Workspace-specific Terraform directory (no more -target!)
-TF_DIR = ROOT_DIR / "terraform" / "vthunder_vm"
-TFVARS_PATH = TF_DIR / "perimeter-vthunder.auto.tfvars.json"
+TF_DIR = tf_workspace("vthunder_vm")  # code dir, or its state-dir workspace
+TFVARS_PATH = cfg.TF_VTHUNDER_TFVARS_PATH
 DEFAULT_ENV_FILE = str(ROOT_DIR / "secrets" / "perimeter.enc.env")
 
 DEFAULT_DATASTORE = "zfs-pool"

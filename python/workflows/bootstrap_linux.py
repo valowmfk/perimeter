@@ -24,10 +24,11 @@ if str(PYTHON_DIR) not in sys.path:
 from axapi.utils import qlog, qlog_success, qlog_warning, qlog_error  # type: ignore
 from utils.qlog import init_correlation_id_from_env
 from utils.ssh_waiter import wait_for_ssh as _shared_wait_for_ssh
+from config import cfg
 
 COMPONENT = "LINUX-BOOT"
 
-INVENTORY_YML = ROOT_DIR / "inventories" / "inventory.yml"
+INVENTORY_YML = cfg.INVENTORY_DIR / "inventory.yml"
 BOOTSTRAP_PLAYBOOK = ROOT_DIR / "playbooks" / "01-linux-bootstrap.yml"
 ANSIBLE_CFG = ROOT_DIR / "ansible.cfg"
 SSH_KEY = Path(os.getenv("PERIMETER_SSH_KEY", os.path.expanduser("~/.ssh/ansible_perimeter")))

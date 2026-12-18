@@ -16,7 +16,7 @@ from datetime import datetime, timezone
 
 from config import cfg
 
-DB_PATH = cfg.ROOT_DIR / "state" / "updates.db"
+DB_PATH = cfg.DB_PATH
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS node_update_runs (

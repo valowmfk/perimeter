@@ -27,21 +27,21 @@ def _build_registry() -> dict[str, VMTypeInfo]:
             tfvars_section="vm_configs",
             terraform_module="linux_vm",
             tfvars_path=cfg.TF_LINUX_TFVARS_PATH,
-            terraform_dir=cfg.TERRAFORM_DIR / "linux_vm",
+            terraform_dir=cfg.TF_WORK_DIR / "linux_vm",
         ),
         "vyos": VMTypeInfo(
             name="vyos",
             tfvars_section="vyos_configs",
             terraform_module="vyos_vm",
             tfvars_path=cfg.TF_VYOS_TFVARS_PATH,
-            terraform_dir=cfg.TERRAFORM_DIR / "vyos_vm",
+            terraform_dir=cfg.TF_WORK_DIR / "vyos_vm",
         ),
         "vthunder": VMTypeInfo(
             name="vthunder",
             tfvars_section="vthunder_configs",
             terraform_module="vthunder_vm",
             tfvars_path=cfg.TF_VTHUNDER_TFVARS_PATH,
-            terraform_dir=cfg.TERRAFORM_DIR / "vthunder_vm",
+            terraform_dir=cfg.TF_WORK_DIR / "vthunder_vm",
         ),
     }
 

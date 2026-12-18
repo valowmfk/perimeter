@@ -198,7 +198,7 @@ def api_updates_nodes_run_log(task_id):
     from helpers import run_history
     if not is_safe_filename(task_id):
         return api_error("invalid task id")
-    log_path = cfg.ROOT_DIR / "state" / "run_logs" / f"{task_id}.log"
+    log_path = cfg.RUN_LOG_DIR / f"{task_id}.log"
     content = ""
     if log_path.exists():
         try:

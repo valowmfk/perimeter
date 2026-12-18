@@ -29,7 +29,10 @@ celery.conf.update(
     worker_prefetch_multiplier=1, # one task at a time per worker
     worker_concurrency=4,         # 4 parallel tasks
     result_expires=3600,          # results expire after 1 hour
+    # Beat's run-state file belongs in the state dir, not the (read-only) code tree's cwd.
+    beat_schedule_filename=str(cfg.STATE_DIR / "state" / "celerybeat-schedule"),
 )
+(cfg.STATE_DIR / "state").mkdir(parents=True, exist_ok=True)
 
 # Celery Beat (embedded via `celery worker -B`): a once-a-minute tick that fires
 # any due node-update schedules (Updates page, Phase 4). Dynamic schedules live

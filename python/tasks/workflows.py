@@ -21,7 +21,7 @@ from config import cfg
 
 _redis = redis.Redis.from_url(cfg.REDIS_URL)
 
-RUN_LOG_DIR = cfg.ROOT_DIR / "state" / "run_logs"
+RUN_LOG_DIR = cfg.RUN_LOG_DIR
 
 # Deadlines. A subprocess is killed at its timeout by a watchdog (the read loop can't
 # time out by itself); the Celery hard limit sits above it; the node-update lock TTL

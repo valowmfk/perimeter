@@ -7,6 +7,33 @@ from pathlib import Path
 from typing import Any, Dict, Optional
 
 from axapi.utils import qlog, qlog_success, qlog_error
+from config import cfg
+
+
+def tf_workspace(name: str) -> Path:
+    """Directory Terraform runs in for workspace `name` (linux_vm, vthunder_vm, vyos_vm).
+
+    Default layout: the code dir itself. With a separate state dir it is
+    STATE/terraform/<name>, holding symlinks to the code's *.tf files (and a
+    `modules` link next to it, for main.tf's `../modules/...`), so tfstate, tfvars,
+    credentials, .terraform/ and the lock file never touch the read-only code tree.
+    Idempotent; re-links .tf files added or removed by an upgrade.
+    """
+    code, work = cfg.TERRAFORM_DIR / name, cfg.TF_WORK_DIR / name
+    if work == code:
+        return code
+    work.mkdir(parents=True, exist_ok=True)
+    modules = cfg.TF_WORK_DIR / "modules"
+    if not modules.is_symlink():
+        modules.symlink_to(cfg.TERRAFORM_DIR / "modules")
+    for tf in code.glob("*.tf"):
+        link = work / tf.name
+        if not link.is_symlink():
+            link.symlink_to(tf)
+    for link in work.glob("*.tf"):
+        if link.is_symlink() and not link.exists():  # .tf removed from the code
+            link.unlink()
+    return work
 
 
 def terraform_init(tf_dir: Path, component: str) -> int:

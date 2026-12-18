@@ -29,6 +29,7 @@ from utils.qlog import init_correlation_id_from_env
 from utils.tfvars_io import locked_update
 from utils.inventory_yaml import remove_host as remove_host_from_yaml
 from utils.vm_types import get_vm_type, find_vm_in_tfvars as find_vm_by_id
+from utils.terraform_runner import tf_workspace
 
 COMPONENT = "VM-DESTROY"
 KNOWN_HOSTS = Path.home() / ".ssh" / "known_hosts"
@@ -58,7 +59,7 @@ def remove_ssh_host_keys(hostname: str, ip: str) -> None:
 def run_terraform_destroy(vm_type: str, hostname: str) -> int:
     """Run terraform destroy for workspace-specific VM using -target."""
     vt = get_vm_type(vm_type)
-    tf_dir = vt.terraform_dir
+    tf_dir = tf_workspace(vt.terraform_dir.name)
     target = f'module.{vt.terraform_module}["{hostname}"]'
 
     qlog(COMPONENT, f"Running terraform destroy for {hostname} in {vm_type} workspace (target={target})...")

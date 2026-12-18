@@ -23,7 +23,7 @@ except ImportError:  # pragma: no cover
 
 from config import cfg
 
-DB_PATH = cfg.ROOT_DIR / "state" / "updates.db"
+DB_PATH = cfg.DB_PATH
 DEFAULT_TZ = "America/Denver"
 # A window missed by more than this (worker down, group lock busy) is skipped, not run
 # late: a late run would patch and reboot at an hour nobody chose.

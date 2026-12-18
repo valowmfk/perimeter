@@ -7,7 +7,7 @@ from flask import Blueprint, Response, jsonify, request
 from .audit import audit_log
 from .shared import (
     INVENTORY_DIR,
-    PLAYBOOK_DIR,
+    resolve_playbook,
     api_error,
     is_safe_filename,
     list_inventories,
@@ -78,11 +78,9 @@ def view_playbook():
     if not filename.endswith((".yml", ".yaml")):
         return api_error("Only YAML playbooks can be viewed")
 
-    file_path = os.path.join(PLAYBOOK_DIR, filename)
-    real_playbook_dir = os.path.realpath(PLAYBOOK_DIR)
-    real_file_path = os.path.realpath(file_path)
-    if not real_file_path.startswith(real_playbook_dir):
-        return api_error("Access denied", 403)
+    file_path = resolve_playbook(filename)
+    if not file_path:
+        return api_error("Playbook not found", 404)
 
     try:
         with open(file_path, 'r') as f:
@@ -115,7 +113,9 @@ def run_playbook():
     if verbosity not in allowed_verbosity:
         return api_error("Invalid verbosity level")
 
-    playbook_path = os.path.join(PLAYBOOK_DIR, file)
+    playbook_path = resolve_playbook(file)
+    if not playbook_path:
+        return api_error("Playbook not found", 404)
     inventory_path = os.path.join(INVENTORY_DIR, inventory)
 
     audit_log("playbook_run", file, f"inventory={inventory} group={group}")

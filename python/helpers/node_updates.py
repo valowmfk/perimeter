@@ -23,7 +23,7 @@ from config import cfg
 SSH_KEY = "~/.ssh/ansible_perimeter"
 
 CHECK_PLAYBOOK = str(cfg.PLAYBOOK_DIR / "updates-check.yml")
-STATUS_DIR = cfg.ROOT_DIR / "state" / "node_update_status"
+STATUS_DIR = cfg.STATE_DIR / "state" / "node_update_status"
 DEFAULT_INVENTORY = str(cfg.INVENTORY_DIR / "inventory.yml")
 
 K3S_GROUP = "k8s_linux"

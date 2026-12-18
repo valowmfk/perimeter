@@ -141,8 +141,8 @@ def setup_logging(
 
     # File handler — JSON formatted, rotating
     if log_dir is None:
-        # Default: <repo_root>/logs/
-        log_dir = Path(__file__).resolve().parent.parent.parent / "logs"
+        # Default: <state dir>/logs (no config import here: config imports this module's users)
+        log_dir = Path(os.getenv("PERIMETER_STATE_DIR") or Path(__file__).resolve().parent.parent.parent) / "logs"
     log_dir = Path(log_dir)
     log_dir.mkdir(parents=True, exist_ok=True)
 

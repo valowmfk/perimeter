@@ -802,8 +802,13 @@ def screen_write_config(
     ssh: Dict,
     creds: Dict,
     homelab_name: str = "Perimeter Lab",
+    state_dir: str = "/var/lib/perimeter",
 ) -> None:
-    """Generate all configuration files."""
+    """Generate all configuration files.
+
+    Layout: install_dir holds the code and ends up root-owned (read-only to the
+    service); state_dir holds everything the app writes, owned by the service user.
+    """
     header("Writing Configuration")
 
     install_path = Path(install_dir)
@@ -814,13 +819,12 @@ def screen_write_config(
     timestamp = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
 
     # ── Create directories ─────────────────────────
-    for d in ["logs", "data", "secrets"]:
-        p = install_path / d
-        p.mkdir(mode=0o755, exist_ok=True)
+    state_path = Path(state_dir)
+    for p in [state_path] + [state_path / d for d in ("logs", "data", "state", "inventories", "playbooks", "certificates", "terraform")]:
+        p.mkdir(mode=0o750, parents=True, exist_ok=True)
         os.chown(str(p), uid, gid)
-
-    (install_path / "secrets").chmod(0o700)
-    ok("Directories created (logs/, data/, secrets/)")
+    (install_path / "secrets").mkdir(mode=0o750, exist_ok=True)
+    ok(f"Directories created (state: {state_path}, secrets: {install_path / 'secrets'})")
 
     # ── Age keypair (encryption key for SOPS secrets) ──
     age_dir = Path(home_dir) / ".config" / "sops" / "age"
@@ -967,9 +971,18 @@ def screen_write_config(
         pm_api_token    = "{proxmox['pm_api_token_secret']}"
     """)
 
+    # Terraform runs in state_dir/terraform/<ws>: symlinks to the code's *.tf files and
+    # modules/ (same layout as utils.terraform_runner.tf_workspace), state and vars local.
+    modules_link = state_path / "terraform" / "modules"
+    if not modules_link.is_symlink():
+        modules_link.symlink_to(install_path / "terraform" / "modules")
     for workspace in ["linux_vm", "vthunder_vm", "vyos_vm"]:
-        ws_dir = install_path / "terraform" / workspace
-        ws_dir.mkdir(parents=True, exist_ok=True)
+        ws_dir = state_path / "terraform" / workspace
+        ws_dir.mkdir(mode=0o750, parents=True, exist_ok=True)
+        os.chown(str(ws_dir), uid, gid)
+        for tf in (install_path / "terraform" / workspace).glob("*.tf"):
+            if not (ws_dir / tf.name).is_symlink():
+                (ws_dir / tf.name).symlink_to(tf)
         creds_file = ws_dir / "credentials.auto.tfvars"
         creds_file.write_text(tf_creds_content)
         creds_file.chmod(0o600)
@@ -985,7 +998,7 @@ def screen_write_config(
     ok("Terraform credentials written to all workspaces")
 
     # ── Inventory ──────────────────────────────────
-    inv_dir = install_path / "inventories"
+    inv_dir = state_path / "inventories"
     inv_dir.mkdir(exist_ok=True)
     inv_file = inv_dir / "inventory.yml"
     if not inv_file.exists():
@@ -1109,6 +1122,7 @@ def screen_write_config(
 
         Environment=SOPS_AGE_KEY_FILE={age_key_path}
         Environment=PERIMETER_ROOT={install_dir}
+        Environment=PERIMETER_STATE_DIR={state_dir}
         Environment=FLASK_PORT=8080
         Environment=PM_NODE={proxmox['pm_node']}
         Environment=PERIMETER_DNS_DOMAIN={network['dns_domain']}
@@ -1136,7 +1150,7 @@ def screen_write_config(
         PrivateTmp=true
         NoNewPrivileges=true
         ProtectSystem=strict
-        ReadWritePaths={install_dir}
+        ReadWritePaths={state_dir}
         ReadWritePaths={home_dir}/.ssh
 
         [Install]
@@ -1159,11 +1173,12 @@ def screen_write_config(
         User={username}
         Group={username}
 
-        ExecStart={install_dir}/venv/bin/celery -A celery_app worker --loglevel=info --concurrency=4
+        ExecStart={install_dir}/venv/bin/celery -A celery_app worker --beat --loglevel=info --concurrency=4
         WorkingDirectory={install_dir}/python
 
         Environment=SOPS_AGE_KEY_FILE={age_key_path}
         Environment=PERIMETER_ROOT={install_dir}
+        Environment=PERIMETER_STATE_DIR={state_dir}
 
         StandardOutput=journal
         StandardError=journal
@@ -1178,7 +1193,7 @@ def screen_write_config(
         PrivateTmp=true
         NoNewPrivileges=true
         ProtectSystem=strict
-        ReadWritePaths={install_dir}
+        ReadWritePaths={state_dir}
         ReadWritePaths={home_dir}/.ssh
 
         [Install]
@@ -1189,31 +1204,38 @@ def screen_write_config(
     worker_path.write_text(worker_content)
     ok("Worker service file written: /etc/systemd/system/perimeter-worker.service")
 
-    # ── Fix ownership of install dir ───────────────
+    # ── Ownership ──────────────────────────────────
+    # Code: root-owned, so the service can't change what it (or root, on upgrade) runs.
+    # Secrets: root-owned, group-readable by the service. State: the service's.
     info("Setting ownership...")
-    for root, dirs, files in os.walk(install_dir):
-        for d in dirs:
-            try:
-                os.chown(os.path.join(root, d), uid, gid)
-            except PermissionError:
-                pass
-        for f in files:
-            try:
-                os.chown(os.path.join(root, f), uid, gid)
-            except PermissionError:
-                pass
-    os.chown(install_dir, uid, gid)
-    ok(f"Ownership set to {username}:{username}")
+    def _own(path: str, u: int, g: int, dmode=None, fmode=None) -> None:
+        for root, dirs, files in os.walk(path):
+            os.chown(root, u, g, follow_symlinks=False)
+            if dmode is not None:
+                os.chmod(root, dmode)
+            for f in files:
+                fp = os.path.join(root, f)
+                os.chown(fp, u, g, follow_symlinks=False)
+                if fmode is not None and not os.path.islink(fp):
+                    os.chmod(fp, fmode)
+    _own(install_dir, 0, 0)
+    _own(str(install_path / "secrets"), 0, gid, 0o750, 0o640)
+    sops_yaml = install_path / ".sops.yaml"
+    if sops_yaml.exists():
+        os.chown(str(sops_yaml), 0, gid)
+        sops_yaml.chmod(0o640)
+    _own(state_dir, uid, gid)
+    ok(f"Ownership: code root:root, secrets root:{username} (0640), state {username}:{username}")
 
     # ── Terraform init ─────────────────────────────
     header("Initializing Terraform Workspaces")
     for workspace in ["linux_vm", "vthunder_vm", "vyos_vm"]:
-        ws_dir = install_path / "terraform" / workspace
+        ws_dir = state_path / "terraform" / workspace
         if (ws_dir / "main.tf").exists():
+            # As the service user: .terraform/ and the lock file belong to the state dir's owner.
             result = run_cmd(
-                ["terraform", "init", "-input=false"],
+                ["runuser", "-u", username, "--", "terraform", f"-chdir={ws_dir}", "init", "-input=false"],
                 check=False,
-                cwd=str(ws_dir),
                 env={**os.environ, "HOME": home_dir},
             )
             if result.returncode == 0:
@@ -1311,7 +1333,8 @@ def screen_start_service(features: Dict[str, bool], install_dir: str, proxy_only
 
 def main():
     parser = argparse.ArgumentParser(description="Perimeter Interactive Setup")
-    parser.add_argument("--install-dir", default="/opt/perimeter", help="Installation directory")
+    parser.add_argument("--install-dir", default="/opt/perimeter", help="Installation directory (code, root-owned)")
+    parser.add_argument("--state-dir", default="/var/lib/perimeter", help="Runtime data directory (service-owned)")
     args = parser.parse_args()
 
     install_dir = os.path.abspath(args.install_dir)
@@ -1353,9 +1376,13 @@ def main():
             ssh=ssh,
             creds=creds,
             homelab_name=homelab_name,
+            state_dir=os.path.abspath(args.state_dir),
         )
     finally:
         os.umask(old_umask)
+    # Code tree is read-only to the service, so it can't write .pyc files: compile them
+    # now, as root, after the umask is back (so the service can read them).
+    run_cmd([f"{install_dir}/venv/bin/python3", "-m", "compileall", "-q", install_dir], check=False)
 
     # Screen 9: Start service + summary
     screen_start_service(features, install_dir, proxy_only=bool(network['allowed_sources']))
