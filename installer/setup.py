@@ -8,6 +8,7 @@ service file, initializes Terraform workspaces, and starts the service.
 import argparse
 import getpass
 import grp
+import ipaddress
 import json
 import os
 import pwd
@@ -619,9 +620,24 @@ def screen_network() -> Dict[str, Any]:
             "dns": ["10.0.0.1"],
         })
 
+    # Flask listens on 0.0.0.0:8080 with no login of its own: only the reverse proxy may reach it.
+    print()
+    info("Perimeter has no login of its own; your reverse proxy (with auth) should be the only way in.")
+    while True:
+        allowed_sources = prompt("Reverse proxy IPs/CIDRs allowed to reach port 8080 (comma-separated, blank = anyone)")
+        try:
+            for entry in filter(None, (e.strip() for e in allowed_sources.split(","))):
+                ipaddress.ip_network(entry, strict=False)
+            break
+        except ValueError as e:
+            warn(f"Invalid entry: {e}")
+    if not allowed_sources:
+        warn("Port 8080 will accept requests from any host on your network")
+
     return {
         "subnets": subnets,
         "dns_domain": dns_domain,
+        "allowed_sources": allowed_sources.replace(" ", ""),
     }
 
 
@@ -1098,6 +1114,7 @@ def screen_write_config(
         Environment=PERIMETER_DNS_DOMAIN={network['dns_domain']}
         Environment=PERIMETER_HOMELAB_NAME={homelab_name}
         Environment=PERIMETER_SUBNETS={subnets_json}
+        Environment=PERIMETER_ALLOWED_SOURCES={network['allowed_sources']}
         Environment=PERIMETER_FEATURE_ANSIBLE={'1' if features.get('ansible') else '0'}
         Environment=PERIMETER_CERT_DOMAINS={cert_domains_str}
         Environment=PERIMETER_FEATURE_CERTS={'1' if features.get('certificates') else '0'}
@@ -1211,7 +1228,7 @@ def screen_write_config(
 # SCREEN 9: Start Service + Summary
 # ═════════════════════════════════════════════════════════
 
-def screen_start_service(features: Dict[str, bool], install_dir: str) -> None:
+def screen_start_service(features: Dict[str, bool], install_dir: str, proxy_only: bool = False) -> None:
     """Start the service and display summary."""
     header("Starting Perimeter Service")
 
@@ -1253,7 +1270,11 @@ def screen_start_service(features: Dict[str, bool], install_dir: str) -> None:
     except Exception:
         host_ip = "localhost"
 
-    print(f"  Perimeter is running at: {BOLD}http://{host_ip}:8080{NC}")
+    if proxy_only:
+        print(f"  Perimeter is running on {host_ip}:8080, reachable only from your reverse proxy.")
+        print(f"  Open it through your reverse proxy's URL.")
+    else:
+        print(f"  Perimeter is running at: {BOLD}http://{host_ip}:8080{NC}")
     print()
 
     enabled = [k for k, v in features.items() if v]
@@ -1332,7 +1353,7 @@ def main():
     )
 
     # Screen 9: Start service + summary
-    screen_start_service(features, install_dir)
+    screen_start_service(features, install_dir, proxy_only=bool(network['allowed_sources']))
 
 
 if __name__ == "__main__":

@@ -1,6 +1,7 @@
 """Centralized configuration for Perimeter Automation Platform."""
 from __future__ import annotations
 
+import ipaddress
 import json
 import os
 import sys
@@ -51,6 +52,16 @@ def _parse_subnets_env() -> dict:
         return json.loads(raw)
     except (json.JSONDecodeError, TypeError):
         return {}
+
+
+def _parse_allowed_sources() -> list:
+    """Parse PERIMETER_ALLOWED_SOURCES (comma-separated IPs/CIDRs). Empty = allow all.
+    A bad entry is fatal: silently dropping it could open or lock out the app."""
+    raw = os.getenv("PERIMETER_ALLOWED_SOURCES", "")
+    try:
+        return [ipaddress.ip_network(s.strip(), strict=False) for s in raw.split(",") if s.strip()]
+    except ValueError as e:
+        _fatal(f"PERIMETER_ALLOWED_SOURCES: {e}")
 
 
 @dataclass
@@ -225,6 +236,8 @@ class Config:
     # ── Flask ───────────────────────────────────────────────────
     FLASK_HOST: str = field(default_factory=lambda: os.getenv("FLASK_HOST", "0.0.0.0"))
     FLASK_PORT: int = field(default_factory=lambda: int(os.getenv("FLASK_PORT", "8080")))
+    # Only these sources (the reverse proxy) may talk to Flask directly; empty = allow all.
+    ALLOWED_SOURCES: list = field(default_factory=_parse_allowed_sources)
     VERIFY_SSL: bool = False
 
     def __post_init__(self) -> None:

@@ -16,7 +16,7 @@ urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
 from config import cfg
 from utils.qlog import setup_logging, new_correlation_id, get_correlation_id
 from utils.metrics import HTTP_REQUESTS, HTTP_DURATION
-from routes.shared import JOB_STATUS, cert_sessions, COMPLETED_TTL
+from routes.shared import JOB_STATUS, cert_sessions, COMPLETED_TTL, install_source_allowlist
 
 # Initialize structured logging early
 setup_logging(
@@ -35,6 +35,9 @@ def create_app() -> Flask:
         static_folder=str(cfg.WEB_DIR / "static"),
         template_folder=str(cfg.WEB_DIR / "templates"),
     )
+
+    # Registered first so a refused source reaches no other hook or route.
+    install_source_allowlist(app, cfg.ALLOWED_SOURCES)
 
     # ── Correlation ID hook ─────────────────────────────────
     @app.before_request

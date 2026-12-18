@@ -1,12 +1,13 @@
 """Shared state, helpers, and imports used across all blueprints."""
 
+import ipaddress
 import os
 import re
 import json
 import time
 import yaml
 import requests
-from flask import jsonify
+from flask import abort, jsonify, request
 
 from config import cfg
 
@@ -134,6 +135,25 @@ def validate_vm_params(data: dict):
 
 
 # ── Security helpers ────────────────────────────────────────
+
+def install_source_allowlist(app, allowed):
+    """Refuse (403) any request whose TCP source is not loopback or in `allowed`.
+    Uses request.remote_addr only: X-Forwarded-For is client-controlled.
+    shortcut: the port stays open and the dev server still parses every request; add a firewall rule when ready."""
+    if not allowed:
+        return
+
+    @app.before_request
+    def _check_source():
+        try:
+            ip = ipaddress.ip_address(request.remote_addr or "")
+        except ValueError:
+            abort(403)
+        ip = getattr(ip, "ipv4_mapped", None) or ip
+        if not ip.is_loopback and not any(ip in net for net in allowed):
+            app.logger.warning("blocked direct request from %s to %s", ip, request.path)
+            abort(403)
+
 
 def is_safe_filename(filename):
     """Validate filename to prevent path traversal attacks."""
