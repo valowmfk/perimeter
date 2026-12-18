@@ -62,7 +62,7 @@
 
 - name: Install alloy {{ alloy_version }} (deb)
   ansible.builtin.apt:
-    name: "alloy={{ alloy_version }}"
+    name: "alloy={{ alloy_version }}-*"   # deb versions carry a release suffix (1.21.3-1)
     state: present
     allow_downgrade: true
   when: ansible_facts['os_family'] == "Debian"
