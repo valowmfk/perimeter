@@ -3,7 +3,7 @@
 Upload SSL certificate and key to A10 vThunder via AXAPI.
 
 Usage:
-    upload_cert_to_vthunder.py --host <host> --username <user> --password <pass> \
+    VTH_PASSWORD=<pass> upload_cert_to_vthunder.py --host <host> --username <user> \
         --partition <partition> --cert-name <name> --cert-file <path> --key-file <path>
 """
 import argparse
@@ -133,18 +133,22 @@ def main():
     parser.add_argument('--host', required=True, help='vThunder host/IP')
     parser.add_argument('--port', type=int, default=443, help='vThunder AXAPI port')
     parser.add_argument('--username', required=True, help='vThunder username')
-    parser.add_argument('--password', required=True, help='vThunder password')
     parser.add_argument('--partition', required=True, help='Target partition')
     parser.add_argument('--cert-name', required=True, help='Certificate name on vThunder')
     parser.add_argument('--cert-file', required=True, help='Path to certificate PEM file')
     parser.add_argument('--key-file', required=True, help='Path to private key PEM file')
 
     args = parser.parse_args()
+    # From the environment, not argv: argv is world-readable in /proc/<pid>/cmdline.
+    password = os.environ.get("VTH_PASSWORD")
+    if not password:
+        qlog_error(COMPONENT, "VTH_PASSWORD is not set")
+        sys.exit(1)
 
     try:
         # Authenticate
         qlog(COMPONENT, f"Authenticating to {args.host}...")
-        token = authenticate(args.host, args.port, args.username, args.password)
+        token = authenticate(args.host, args.port, args.username, password)
         qlog_success(COMPONENT, "Authentication successful")
 
         # Switch partition

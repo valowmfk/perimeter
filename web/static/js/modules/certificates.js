@@ -724,11 +724,11 @@ export function onDeployPartitionChange() {
         if (exists) {
             renewalEl.style.background = 'rgba(34,197,94,0.15)';
             renewalEl.style.color = '#22c55e';
-            renewalEl.innerHTML = `&#x26a1; <strong>Renewal</strong> — <code>${certName}</code> already exists on ${host} / ${partition}. Upload will replace the existing cert.`;
+            renewalEl.innerHTML = `&#x26a1; <strong>Renewal</strong> — <code>${escapeHtml(certName)}</code> already exists on ${escapeHtml(host)} / ${escapeHtml(partition)}. Upload will replace the existing cert.`;
         } else {
             renewalEl.style.background = 'rgba(59,130,246,0.15)';
             renewalEl.style.color = '#60a5fa';
-            renewalEl.innerHTML = `&#x2728; <strong>New certificate</strong> for ${host} / ${partition}. You may need to create an SSL template and VIP after deployment.`;
+            renewalEl.innerHTML = `&#x2728; <strong>New certificate</strong> for ${escapeHtml(host)} / ${escapeHtml(partition)}. You may need to create an SSL template and VIP after deployment.`;
         }
     })
     .catch(() => {

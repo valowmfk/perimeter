@@ -11,6 +11,7 @@ from .shared import (
     NETBOX_CACHE_TTL,
     NETBOX_URL,
     _netbox_cache,
+    _valid_hostname,
     api_error,
     netbox_headers,
 )
@@ -23,9 +24,11 @@ network_bp = Blueprint("network", __name__)
 def api_dns_create():
     data = request.get_json()
     record_type = data.get("record_type", "").upper()
-    hostname = data.get("hostname", "").strip()
+    hostname = data.get("hostname", "").strip().lower()
     if not hostname:
         return api_error("Hostname is required")
+    if not _valid_hostname(hostname):
+        return api_error("Invalid hostname")
 
     if record_type == "A":
         ip = data.get("ip", "").strip()
@@ -43,9 +46,11 @@ def api_dns_create():
         return api_error("Failed to create A record in Pi-hole", 500)
 
     elif record_type == "CNAME":
-        target = data.get("target", "").strip()
+        target = data.get("target", "").strip().lower()
         if not target:
             return api_error("Target is required for CNAME records")
+        if not _valid_hostname(target):
+            return api_error("Invalid target")
         audit_log("dns_create", hostname, f"type=CNAME target={target}")
         success = dns_add_cname(hostname, target)
         if success:

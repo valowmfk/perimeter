@@ -92,7 +92,7 @@ def _pihole_add_host(ip: str, fqdn: str) -> bool:
 
     try:
         # Pi-hole v6 API: IP and FQDN in URL path, separated by %20
-        entry = urllib.parse.quote(f"{ip} {fqdn}")
+        entry = urllib.parse.quote(f"{ip} {fqdn}", safe="")
         r = requests.put(
             f"{PIHOLE_API_URL}/api/config/dns/hosts/{entry}",
             headers={"X-FTL-SID": auth["sid"], "X-FTL-CSRF": auth["csrf"]},
@@ -134,7 +134,7 @@ def _pihole_remove_host(ip: str, fqdn: str) -> bool:
         return False
 
     try:
-        entry = urllib.parse.quote(f"{ip} {fqdn}")
+        entry = urllib.parse.quote(f"{ip} {fqdn}", safe="")
         r = requests.delete(
             f"{PIHOLE_API_URL}/api/config/dns/hosts/{entry}",
             headers={"X-FTL-SID": auth["sid"], "X-FTL-CSRF": auth["csrf"]},
@@ -205,7 +205,7 @@ def _pihole_add_cname(alias: str, target: str) -> bool:
         return False
 
     try:
-        entry = urllib.parse.quote(f"{alias},{target}")
+        entry = urllib.parse.quote(f"{alias},{target}", safe="")
         r = requests.put(
             f"{PIHOLE_API_URL}/api/config/dns/cnameRecords/{entry}",
             headers={"X-FTL-SID": auth["sid"], "X-FTL-CSRF": auth["csrf"]},
@@ -246,7 +246,7 @@ def _pihole_remove_cname(alias: str, target: str) -> bool:
         return False
 
     try:
-        entry = urllib.parse.quote(f"{alias},{target}")
+        entry = urllib.parse.quote(f"{alias},{target}", safe="")
         r = requests.delete(
             f"{PIHOLE_API_URL}/api/config/dns/cnameRecords/{entry}",
             headers={"X-FTL-SID": auth["sid"], "X-FTL-CSRF": auth["csrf"]},

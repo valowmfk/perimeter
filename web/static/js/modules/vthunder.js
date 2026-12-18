@@ -1,6 +1,6 @@
 // vThunder SLB Manager — VIP creation, management, and teardown
 
-import { showToast, appendLogLine } from '../utils/dom.js';
+import { escapeHtml, showToast, appendLogLine } from '../utils/dom.js';
 import { loadVthunderGroups, loadVthunderHosts, loadVthunderPartitions } from '../utils/cascade.js';
 
 // ── VIP Manager drawer ──────────────────────────────────
@@ -54,13 +54,13 @@ export function loadVips() {
             const ssl = (vip['port-list'] || []).map(p => p['template-client-ssl']).filter(Boolean)[0] || '—';
             const tr = document.createElement('tr');
             tr.innerHTML = `
-                <td>${vip.name}</td>
-                <td>${vip['ip-address'] || '—'}</td>
-                <td>${ports || '—'}</td>
-                <td>${sg}</td>
-                <td>${ssl}</td>
+                <td>${escapeHtml(vip.name)}</td>
+                <td>${escapeHtml(vip['ip-address'] || '—')}</td>
+                <td>${escapeHtml(ports || '—')}</td>
+                <td>${escapeHtml(sg)}</td>
+                <td>${escapeHtml(ssl)}</td>
                 <td><button class="q-button" style="font-size:11px; background:#ef4444; color:white; padding:3px 8px;"
-                    data-action="vip-destroy" data-vip-name="${vip.name}">Destroy</button></td>
+                    data-action="vip-destroy" data-vip-name="${escapeHtml(vip.name)}">Destroy</button></td>
             `;
             tbody.appendChild(tr);
         });
@@ -338,11 +338,11 @@ function deployVip() {
     }).then(r => r.json()).then(data => {
         resultDiv.style.display = 'block';
         if (data.success) {
-            const steps = (data.steps || []).map(s => `${s.success ? '✔' : '✖'} ${s.name}`).join('\n');
+            const steps = (data.steps || []).map(s => `${s.success ? '✔' : '✖'} ${escapeHtml(s.name)}`).join('\n');
             resultDiv.innerHTML = `<div style="color:#10b981; margin-bottom:8px;">VIP created successfully!</div><pre style="font-size:11px; color:#94a3b8; white-space:pre-wrap;">${steps}</pre>`;
             appendLogLine(`[SUCCESS] VIP '${cfg.vip_name}' created on ${cfg.host}/${cfg.partition}`);
         } else {
-            const steps = (data.steps || []).map(s => `${s.success ? '✔' : '✖'} ${s.name}${s.detail ? ': ' + s.detail : ''}`).join('\n');
+            const steps = (data.steps || []).map(s => `${s.success ? '✔' : '✖'} ${escapeHtml(s.name)}${s.detail ? ': ' + escapeHtml(s.detail) : ''}`).join('\n');
             resultDiv.innerHTML = `<div style="color:#ef4444; margin-bottom:8px;">VIP creation failed</div><pre style="font-size:11px; color:#94a3b8; white-space:pre-wrap;">${steps}</pre>`;
             appendLogLine(`[ERROR] VIP '${cfg.vip_name}' creation failed on ${cfg.host}/${cfg.partition}`);
         }
@@ -404,7 +404,7 @@ export function confirmVipDestroy() {
     }).then(r => r.json()).then(data => {
         resultDiv.style.display = 'block';
         if (data.success) {
-            const steps = (data.steps || []).map(s => `${s.success ? '✔' : '✖'} ${s.name}`).join('\n');
+            const steps = (data.steps || []).map(s => `${s.success ? '✔' : '✖'} ${escapeHtml(s.name)}`).join('\n');
             resultDiv.innerHTML = `<div style="color:#10b981; margin-bottom:8px;">VIP destroyed.</div><pre style="font-size:11px; color:#94a3b8; white-space:pre-wrap;">${steps}</pre>`;
             appendLogLine(`[SUCCESS] VIP '${destroyTarget}' destroyed on ${host}/${partition}`);
             setTimeout(() => {
@@ -412,7 +412,7 @@ export function confirmVipDestroy() {
                 loadVips();
             }, 1500);
         } else {
-            const steps = (data.steps || []).map(s => `${s.success ? '✔' : '✖'} ${s.name}${s.detail ? ': ' + s.detail : ''}`).join('\n');
+            const steps = (data.steps || []).map(s => `${s.success ? '✔' : '✖'} ${escapeHtml(s.name)}${s.detail ? ': ' + escapeHtml(s.detail) : ''}`).join('\n');
             resultDiv.innerHTML = `<div style="color:#ef4444; margin-bottom:8px;">Destroy failed</div><pre style="font-size:11px; color:#94a3b8; white-space:pre-wrap;">${steps}</pre>`;
         }
     }).catch(err => {

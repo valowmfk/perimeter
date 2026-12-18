@@ -283,6 +283,10 @@ class AxapiClient:
         """
         if not path.startswith("/"):
             raise ValueError("AXAPI path must start with '/'")
+        # Object names (VIP, partition, ...) are pasted into the path: refuse anything that
+        # could leave the intended object (dot segments, query/fragment, encoded chars).
+        if any(c in path for c in "?#%\\") or any(seg in (".", "..") for seg in path.split("/")):
+            raise AxapiError(f"Unsafe AXAPI path: {path!r}")
 
         url = f"{self._base_url}{path}"
         headers = self._auth_headers()

@@ -687,6 +687,8 @@ def api_cert_deploy_vthunder():
 
     if not all([base_domain, domain, vthunder_host, vthunder_group, partition]):
         return api_error("base_domain, domain, vthunder_host, vthunder_group, and partition are required")
+    if not _PARTITION_RE.match(partition):
+        return api_error("Invalid partition")
 
     # Validate cert file
     if cert_file not in ("fullchain.pem", "cert.pem"):
@@ -727,7 +729,6 @@ def api_cert_deploy_vthunder():
         "--host", vthunder_host,
         "--port", str(creds["port"]),
         "--username", creds["username"],
-        "--password", creds["password"],
         "--partition", partition,
         "--cert-name", cert_name,
         "--cert-file", cert_path,
@@ -736,7 +737,8 @@ def api_cert_deploy_vthunder():
 
     try:
         result = subprocess.run(cmd, capture_output=True, text=True, timeout=60,
-                                cwd=os.path.join(ROOT_DIR, "python"))
+                                cwd=os.path.join(ROOT_DIR, "python"),
+                                env={**os.environ, "VTH_PASSWORD": creds["password"]})
         output_lines = result.stdout.strip().split("\n") if result.stdout else []
         success = result.returncode == 0
         CERT_DEPLOYS.labels(status="success" if success else "failed").inc()

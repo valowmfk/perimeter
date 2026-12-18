@@ -1,6 +1,6 @@
 // Proxmox cluster flyout — template management, node status
 
-import { showToast, appendLogLine, togglePanel } from '../utils/dom.js';
+import { escapeHtml, showToast, appendLogLine, togglePanel } from '../utils/dom.js';
 
 
 export function toggleProxmoxFlyout() {
@@ -61,7 +61,7 @@ export function loadTemplates() {
     fetch(`/api/proxmox/templates?node=${document.body.dataset.pmNode || 'pve'}`)
         .then(r => r.json())
         .then(data => {
-            if (data.error) { tbody.innerHTML = `<tr><td colspan="5">${data.error}</td></tr>`; return; }
+            if (data.error) { tbody.innerHTML = `<tr><td colspan="5">${escapeHtml(data.error)}</td></tr>`; return; }
             tbody.innerHTML = '';
             (data.templates || []).forEach(tpl => {
                 const tr = document.createElement('tr');
@@ -72,10 +72,10 @@ export function loadTemplates() {
                     : '—';
                 const actionCell = tpl.refreshable
                     ? `<button class="q-button" style="font-size:11px; padding:2px 10px; background:#0d9488; color:white;"
-                         data-action="template-refresh" data-template="${tpl.name}">Refresh</button>`
+                         data-action="template-refresh" data-template="${escapeHtml(tpl.name)}">Refresh</button>`
                     : '<span style="color:#64748b;">—</span>';
                 tr.innerHTML = `
-                    <td>${tpl.name}</td>
+                    <td>${escapeHtml(tpl.name)}</td>
                     <td>${tpl.vmid}</td>
                     <td><span style="color:${typeColor}; font-size:11px;">${typeLabel}</span></td>
                     <td style="font-size:11px; color:#94a3b8;">${lastUpdated}</td>

@@ -307,7 +307,8 @@ def refresh_template(template_name: str, node: str = None):
             "--private-key", SSH_KEY,
             "-u", SSH_USER,
             "--become",
-            "-e", f"ansible_become_password={os.environ.get('ANSIBLE_BECOME_PASS', '')}",
+            # Ansible resolves the lookup itself, so the password never appears in argv.
+            "-e", "ansible_become_password={{ lookup('env', 'ANSIBLE_BECOME_PASS') }}",
         ]
         proc = subprocess.run(update_cmd, capture_output=True, text=True, timeout=1200,
                               cwd=cfg.ROOT_DIR)
@@ -348,7 +349,8 @@ def refresh_template(template_name: str, node: str = None):
             "--become",
             "--private-key", SSH_KEY,
             "-u", SSH_USER,
-            "-e", f"ansible_become_password={os.environ.get('ANSIBLE_BECOME_PASS', '')}",
+            # Ansible resolves the lookup itself, so the password never appears in argv.
+            "-e", "ansible_become_password={{ lookup('env', 'ANSIBLE_BECOME_PASS') }}",
         ]
         proc = subprocess.run(cleanup_cmd, capture_output=True, text=True, timeout=120,
                               cwd=cfg.ROOT_DIR)

@@ -942,7 +942,7 @@ export function loadVmIds() {
             if (vms.length > 0) {
                 vms.forEach(vm => {
                     const li = document.createElement("li");
-                    li.innerHTML = `<span class="vmid-num">${vm.vmid}</span>${vm.name || ""}`;
+                    li.innerHTML = `<span class="vmid-num">${vm.vmid}</span>${escapeHtml(vm.name || "")}`;
                     ul.appendChild(li);
                 });
             } else {

@@ -101,7 +101,8 @@ def _discord(content: str) -> None:
     try:
         requests.post(cfg.DISCORD_WEBHOOK_URL, json={"content": content}, timeout=10)
     except requests.RequestException as e:
-        qlog_error(COMPONENT, f"Discord notify failed: {e}")
+        # Only the exception type: requests puts the webhook URL (its secret token) in str(e).
+        qlog_error(COMPONENT, f"Discord notify failed: {type(e).__name__}")
 
 
 def _fmt(seconds) -> str:

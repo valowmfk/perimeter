@@ -54,11 +54,12 @@
         --host "{{ vthunder_host }}"
         --port "{{ vthunder_port }}"
         --username "{{ vthunder_username }}"
-        --password "{{ vthunder_password }}"
         --partition "{{ partition_name }}"
         --cert-name "{{ cert_name }}"
         --cert-file "{{ cert_source_dir }}/{{ cert_file }}"
         --key-file "{{ cert_source_dir }}/privkey.pem"
+      environment:
+        VTH_PASSWORD: "{{ vthunder_password }}"
       register: upload_result
       changed_when: "'Success' in upload_result.stdout"
 
