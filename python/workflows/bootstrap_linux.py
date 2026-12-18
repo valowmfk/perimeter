@@ -30,6 +30,7 @@ COMPONENT = "LINUX-BOOT"
 
 INVENTORY_YML = cfg.INVENTORY_DIR / "inventory.yml"
 BOOTSTRAP_PLAYBOOK = ROOT_DIR / "playbooks" / "01-linux-bootstrap.yml"
+ALLOY_PLAYBOOK = ROOT_DIR / "playbooks" / "deploy-alloy.yml"
 ANSIBLE_CFG = ROOT_DIR / "ansible.cfg"
 SSH_KEY = Path(os.getenv("PERIMETER_SSH_KEY", os.path.expanduser("~/.ssh/ansible_perimeter")))
 
@@ -49,7 +50,7 @@ def wait_for_ssh(host: str, port: int = 22, timeout: int = DEFAULT_SSH_TIMEOUT) 
 # Ansible bootstrap
 # ─────────────────────────────
 
-def run_ansible_bootstrap(hostname: str) -> int:
+def run_ansible_bootstrap(hostname: str, playbook: Path = BOOTSTRAP_PLAYBOOK) -> int:
     """
     Run Ansible bootstrap playbook for target host.
 
@@ -59,15 +60,15 @@ def run_ansible_bootstrap(hostname: str) -> int:
     Returns:
         0 on success, 1 on failure
     """
-    if not BOOTSTRAP_PLAYBOOK.exists():
-        qlog_error(COMPONENT, f"Playbook not found: {BOOTSTRAP_PLAYBOOK}")
+    if not playbook.exists():
+        qlog_error(COMPONENT, f"Playbook not found: {playbook}")
         return 1
 
     if not INVENTORY_YML.exists():
         qlog_error(COMPONENT, f"Inventory not found: {INVENTORY_YML}")
         return 1
 
-    qlog(COMPONENT, f"Running bootstrap playbook for {hostname}...")
+    qlog(COMPONENT, f"Running {playbook.name} for {hostname}...")
 
     env = os.environ.copy()
     if ANSIBLE_CFG.exists():
@@ -81,7 +82,7 @@ def run_ansible_bootstrap(hostname: str) -> int:
         [
             "ansible-playbook",
             "-i", str(INVENTORY_YML),
-            str(BOOTSTRAP_PLAYBOOK),
+            str(playbook),
             "--limit", hostname,
         ],
         env=env,
@@ -92,10 +93,10 @@ def run_ansible_bootstrap(hostname: str) -> int:
     )
 
     if result.returncode != 0:
-        qlog_error(COMPONENT, f"Ansible bootstrap failed for {hostname}")
+        qlog_error(COMPONENT, f"{playbook.name} failed for {hostname}")
         return 1
 
-    qlog_success(COMPONENT, f"Ansible bootstrap completed for {hostname}")
+    qlog_success(COMPONENT, f"{playbook.name} completed for {hostname}")
     return 0
 
 
@@ -132,10 +133,24 @@ def run_linux_bootstrap(hostname: str, ip: str) -> int:
 
     if rc == 0:
         qlog_success(COMPONENT, f"Bootstrap completed for {hostname} ({ip})")
+        _deploy_monitoring(hostname)
     else:
         qlog_error(COMPONENT, f"Bootstrap failed for {hostname} ({ip})")
 
     return rc
+
+
+def _deploy_monitoring(hostname: str) -> None:
+    """Install Grafana Alloy (host metrics + journal to Loki) when monitoring is set up.
+
+    Non-fatal: the VM is usable without it, and it is already in /api/sd/hosts, so a
+    failed install shows up as a down target in Prometheus.
+    """
+    if not os.environ.get("PERIMETER_LOKI_PUSH_PASSWORD"):
+        qlog(COMPONENT, "Monitoring not configured (no PERIMETER_LOKI_PUSH_PASSWORD) — skipping Alloy")
+        return
+    if run_ansible_bootstrap(hostname, ALLOY_PLAYBOOK) != 0:
+        qlog_warning(COMPONENT, f"Alloy install failed for {hostname} — VM is up; re-run playbooks/deploy-alloy.yml -l {hostname}")
 
 
 def main() -> int:

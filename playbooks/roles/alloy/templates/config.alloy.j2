@@ -1,5 +1,4 @@
-// Managed by Perimeter (playbooks/roles/alloy). Local edits are overwritten.
-
+// Managed by Perimeter (Ansible role "alloy"). Do not edit by hand.
 prometheus.exporter.unix "default" {
   textfile {
     directory = "{{ alloy_textfile_dir }}"
@@ -18,6 +17,18 @@ loki.relabel "journal" {
     target_label  = "unit"
   }
   rule {
+    source_labels = ["unit"]
+    regex         = "session-[0-9]+\\.scope"
+    target_label  = "unit"
+    replacement   = "session.scope"
+  }
+  rule {
+    source_labels = ["unit"]
+    regex         = "run-[^.]+\\.scope"
+    target_label  = "unit"
+    replacement   = "run.scope"
+  }
+  rule {
     source_labels = ["__journal_priority_keyword"]
     target_label  = "level"
   }
@@ -28,12 +39,19 @@ loki.relabel "journal" {
 }
 
 loki.source.journal "default" {
-  forward_to    = [loki.write.default.receiver]
+  forward_to    = [loki.process.journal.receiver]
   relabel_rules = loki.relabel.journal.rules
   max_age       = "12h"
   labels        = {
     job  = "journal",
     host = "{{ alloy_host_label }}",
+  }
+}
+
+loki.process "journal" {
+  forward_to = [loki.write.default.receiver]
+  stage.drop {
+    expression = ".*guest-ping called.*"
   }
 }
 

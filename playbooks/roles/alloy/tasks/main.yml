@@ -129,11 +129,14 @@
     validate: alloy fmt %s
   notify: Restart alloy
 
-# ── Firewall: :12345 only from the Prometheus (k3s) nodes ───────────────────
+# ── Firewall: only where firewalld is already active ────────────────────────
+# Never installs, starts or enables firewalld. With it off (the normal case here)
+# :12345 is reachable from the LAN — accepted: read-only metrics, and the Loki
+# password stays in a file read via is_secret, never served.
 - name: Check services
   ansible.builtin.service_facts:
 
-- name: Allow scrapes from the k3s nodes only
+- name: Allow scrapes from the k3s nodes only (firewalld hosts)
   ansible.posix.firewalld:
     rich_rule: 'rule family="ipv4" source address="{{ item }}" port port="{{ alloy_listen_port }}" protocol="tcp" accept'
     permanent: true
@@ -141,11 +144,6 @@
     state: enabled
   loop: "{{ alloy_scrape_sources }}"
   when: ansible_facts.services['firewalld.service'].state | default('') == 'running'
-
-- name: Note hosts without firewalld
-  ansible.builtin.debug:
-    msg: "firewalld is not running on {{ inventory_hostname }}: :{{ alloy_listen_port }} is reachable from any host that can route to it"
-  when: ansible_facts.services['firewalld.service'].state | default('') != 'running'
 
 # ── Run ─────────────────────────────────────────────────────────────────────
 - name: Apply pending restarts before the service check
@@ -165,3 +163,14 @@
   delay: 3
   until: alloy_ready.status == 200
   changed_when: false
+
+# SELinux (Rocky runs enforcing): fail if the alloy daemon itself was denied anything
+# (e.g. binding :12345 or reading the journal). Matched by process name, so the known,
+# benign `useradd ... .bash_logout` denial from the RPM's user creation (comm=useradd)
+# doesn't count. ausearch exits 0 when it finds matches, 1 when there are none.
+- name: No SELinux denials for alloy since boot
+  ansible.builtin.command: ausearch -m avc -c alloy -ts boot
+  register: alloy_avc
+  changed_when: false
+  failed_when: alloy_avc.rc == 0
+  when: (ansible_facts['selinux']['status'] | default('disabled')) == 'enabled'

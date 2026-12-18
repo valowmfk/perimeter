@@ -3,10 +3,10 @@
 # Prometheus (targets from Perimeter's /api/sd/hosts) and journald pushed to Loki.
 # The k3s nodes are excluded by pattern: they already run node-exporter.
 #
-# Usage:
-#   # one host (canary), dry run first:
-#   ansible-playbook -i <state>/inventories/inventory.yml playbooks/deploy-alloy.yml -l kasm.home.klouda.co --check --diff
+# Usage (one host first):
 #   ansible-playbook -i <state>/inventories/inventory.yml playbooks/deploy-alloy.yml -l kasm.home.klouda.co
+# A second run should report changed=0. --check only works on hosts that already have
+# alloy installed (check mode doesn't install the package the later tasks read).
 #
 # Needs PERIMETER_LOKI_PUSH_PASSWORD in Perimeter's SOPS secrets.
 
