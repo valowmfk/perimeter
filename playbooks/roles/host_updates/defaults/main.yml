@@ -1,0 +1,5 @@
+---
+# Pending-update metrics for Prometheus via the textfile collector that already runs
+# on the host: Alloy on Perimeter VMs, node-exporter on the k3s nodes.
+host_updates_textfile_dir: "{{ '/var/lib/node_exporter/textfile' if 'k8s_linux' in group_names else '/var/lib/alloy/textfile' }}"
+host_updates_script_dir: /usr/local/libexec/host-updates

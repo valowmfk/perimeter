@@ -170,3 +170,23 @@
           DNF update summary:
           {{ dnf_summary.stdout }}
           {% endif %}
+
+
+    ##########################################################################
+    # Refresh pending-update metrics (role host_updates) so dashboards reflect
+    # this patch run now, not at the next 6-hourly timer. Hosts without the
+    # role are skipped; a collector failure warns but never fails the patch run.
+    ##########################################################################
+
+    - name: Refresh update metrics
+      command: systemctl start host-updates.service
+      register: host_updates_refresh
+      changed_when: false
+      failed_when: false
+
+    - name: Warn if the update-metrics refresh failed
+      debug:
+        msg: "host-updates.service failed on {{ inventory_hostname }} (rc={{ host_updates_refresh.rc }}): {{ host_updates_refresh.stderr | default('') }}"
+      when:
+        - host_updates_refresh.rc != 0
+        - "'not found' not in (host_updates_refresh.stderr | default(''))"

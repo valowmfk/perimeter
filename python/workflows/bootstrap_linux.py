@@ -31,6 +31,7 @@ COMPONENT = "LINUX-BOOT"
 INVENTORY_YML = cfg.INVENTORY_DIR / "inventory.yml"
 BOOTSTRAP_PLAYBOOK = ROOT_DIR / "playbooks" / "01-linux-bootstrap.yml"
 ALLOY_PLAYBOOK = ROOT_DIR / "playbooks" / "deploy-alloy.yml"
+HOST_UPDATES_PLAYBOOK = ROOT_DIR / "playbooks" / "deploy-host-updates.yml"
 ANSIBLE_CFG = ROOT_DIR / "ansible.cfg"
 SSH_KEY = Path(os.getenv("PERIMETER_SSH_KEY", os.path.expanduser("~/.ssh/ansible_perimeter")))
 
@@ -141,7 +142,8 @@ def run_linux_bootstrap(hostname: str, ip: str) -> int:
 
 
 def _deploy_monitoring(hostname: str) -> None:
-    """Install Grafana Alloy (host metrics + journal to Loki) when monitoring is set up.
+    """Install Grafana Alloy (host metrics + journal to Loki), then the pending-update
+    collector that writes into Alloy's textfile dir, when monitoring is set up.
 
     Non-fatal: the VM is usable without it, and it is already in /api/sd/hosts, so a
     failed install shows up as a down target in Prometheus.
@@ -151,6 +153,9 @@ def _deploy_monitoring(hostname: str) -> None:
         return
     if run_ansible_bootstrap(hostname, ALLOY_PLAYBOOK) != 0:
         qlog_warning(COMPONENT, f"Alloy install failed for {hostname} — VM is up; re-run playbooks/deploy-alloy.yml -l {hostname}")
+        return
+    if run_ansible_bootstrap(hostname, HOST_UPDATES_PLAYBOOK) != 0:
+        qlog_warning(COMPONENT, f"Update-metrics collector failed for {hostname} — re-run playbooks/deploy-host-updates.yml -l {hostname}")
 
 
 def main() -> int:

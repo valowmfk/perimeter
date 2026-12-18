@@ -1,0 +1,12 @@
+# Managed by Perimeter (Ansible role "host_updates"). Do not edit by hand.
+[Unit]
+Description=Pending-update metrics for Prometheus (textfile collector)
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart={{ host_updates_script_dir }}/host-updates.sh {{ host_updates_textfile_dir }}
+Nice=19
+IOSchedulingClass=idle
+TimeoutStartSec=20min

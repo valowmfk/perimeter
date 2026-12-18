@@ -29,9 +29,11 @@
       run_once: true
       changed_when: false
 
+    # dist-upgrade, not upgrade: 01-linux-updates.yml installs with `upgrade: dist`, so
+    # held-back packages (new kernels, changed dependencies) are pending too.
     - name: Count pending APT upgrades (simulate, no lock)
       ansible.builtin.shell: >-
-        apt-get -s -o Debug::NoLocking=true upgrade 2>/dev/null | grep -c '^Inst' || true
+        apt-get -s -o Debug::NoLocking=true dist-upgrade 2>/dev/null | grep -c '^Inst' || true
       register: apt_pending
       changed_when: false
       when: ansible_facts.os_family == "Debian"

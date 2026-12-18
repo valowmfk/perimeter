@@ -1,0 +1,14 @@
+---
+# Pending-update metrics (security/bugfix counts, reboot required, last patched) for
+# Prometheus, written every 6 h by a systemd timer into the host's textfile dir.
+# Perimeter VMs need Alloy first (playbooks/deploy-alloy.yml); the k3s nodes use
+# node-exporter's dir. Run the k3s nodes one at a time (the first dnf run is slow).
+#
+# Usage:
+#   ansible-playbook -i <state>/inventories/inventory.yml playbooks/deploy-host-updates.yml -l pkdev.home.klouda.co
+
+- name: Deploy host-updates collector
+  hosts: all
+  become: true
+  roles:
+    - host_updates

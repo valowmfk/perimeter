@@ -1,0 +1,12 @@
+# Managed by Perimeter (Ansible role "host_updates"). Do not edit by hand.
+[Unit]
+Description=Run host-updates every 6h
+
+[Timer]
+OnBootSec=10min
+OnCalendar=00/6:00
+RandomizedDelaySec=30min
+Persistent=true
+
+[Install]
+WantedBy=timers.target

@@ -1,0 +1,88 @@
+---
+# Install a 6-hourly systemd timer that writes host_updates.prom into the host's
+# textfile collector dir. Idempotent: a second run reports 0 changed.
+
+- name: needs-restarting (reboot-required check on RPM hosts)
+  ansible.builtin.dnf:
+    name: yum-utils
+    state: present
+  when: ansible_facts['os_family'] == "RedHat"
+
+- name: Textfile dir on the k3s nodes (read by node-exporter)
+  ansible.builtin.file:
+    path: "{{ host_updates_textfile_dir }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+  when: "'k8s_linux' in group_names"
+
+- name: A collector must already serve the textfile dir
+  ansible.builtin.stat:
+    path: "{{ host_updates_textfile_dir }}"
+  register: host_updates_dir
+
+- name: Stop if there's no textfile collector here
+  ansible.builtin.assert:
+    that: host_updates_dir.stat.isdir | default(false)
+    fail_msg: "{{ host_updates_textfile_dir }} missing — run playbooks/deploy-alloy.yml on this host first."
+    quiet: true
+
+- name: Script directory
+  ansible.builtin.file:
+    path: "{{ host_updates_script_dir }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Collector script ({{ 'dnf' if ansible_facts['os_family'] == 'RedHat' else 'apt' }})
+  ansible.builtin.copy:
+    src: "host-updates-{{ 'dnf' if ansible_facts['os_family'] == 'RedHat' else 'apt' }}.sh"
+    dest: "{{ host_updates_script_dir }}/host-updates.sh"
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Service unit
+  ansible.builtin.template:
+    src: host-updates.service.j2
+    dest: /etc/systemd/system/host-updates.service
+    owner: root
+    group: root
+    mode: "0644"
+  register: host_updates_service
+
+- name: Timer unit
+  ansible.builtin.copy:
+    src: host-updates.timer
+    dest: /etc/systemd/system/host-updates.timer
+    owner: root
+    group: root
+    mode: "0644"
+  register: host_updates_timer
+
+- name: Enable and start the timer
+  ansible.builtin.systemd:
+    name: host-updates.timer
+    enabled: true
+    state: started
+    daemon_reload: "{{ host_updates_service.changed or host_updates_timer.changed }}"
+
+# Run once now so metrics exist immediately (oneshot: start waits for it to finish).
+# A non-zero exit fails the role. Not a change to the host's configuration.
+- name: Run the collector once
+  ansible.builtin.command: systemctl start host-updates.service
+  changed_when: false
+
+- name: Metrics file written
+  ansible.builtin.stat:
+    path: "{{ host_updates_textfile_dir }}/host_updates.prom"
+  register: host_updates_prom
+
+- name: Metrics file present and world-readable (0644)
+  ansible.builtin.assert:
+    that:
+      - host_updates_prom.stat.exists
+      - host_updates_prom.stat.mode == '0644'
+    quiet: true
