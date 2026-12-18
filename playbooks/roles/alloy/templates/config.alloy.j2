@@ -1,0 +1,48 @@
+// Managed by Perimeter (playbooks/roles/alloy). Local edits are overwritten.
+
+prometheus.exporter.unix "default" {
+  textfile {
+    directory = "{{ alloy_textfile_dir }}"
+  }
+}
+
+local.file "loki_password" {
+  filename  = "/etc/alloy/loki-push-password"
+  is_secret = true
+}
+
+loki.relabel "journal" {
+  forward_to = []
+  rule {
+    source_labels = ["__journal__systemd_unit"]
+    target_label  = "unit"
+  }
+  rule {
+    source_labels = ["__journal_priority_keyword"]
+    target_label  = "level"
+  }
+  rule {
+    source_labels = ["__journal_syslog_identifier"]
+    target_label  = "syslog_identifier"
+  }
+}
+
+loki.source.journal "default" {
+  forward_to    = [loki.write.default.receiver]
+  relabel_rules = loki.relabel.journal.rules
+  max_age       = "12h"
+  labels        = {
+    job  = "journal",
+    host = "{{ alloy_host_label }}",
+  }
+}
+
+loki.write "default" {
+  endpoint {
+    url = "{{ alloy_loki_url }}"
+    basic_auth {
+      username = "{{ alloy_loki_user }}"
+      password = local.file.loki_password.content
+    }
+  }
+}

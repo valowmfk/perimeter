@@ -1,0 +1,20 @@
+---
+# Deploy Grafana Alloy to Perimeter-provisioned Linux VMs: host metrics scraped by
+# Prometheus (targets from Perimeter's /api/sd/hosts) and journald pushed to Loki.
+# The k3s nodes are excluded by pattern: they already run node-exporter.
+#
+# Usage:
+#   # one host (canary), dry run first:
+#   ansible-playbook -i <state>/inventories/inventory.yml playbooks/deploy-alloy.yml -l kasm.home.klouda.co --check --diff
+#   ansible-playbook -i <state>/inventories/inventory.yml playbooks/deploy-alloy.yml -l kasm.home.klouda.co
+#
+# Needs PERIMETER_LOKI_PUSH_PASSWORD in Perimeter's SOPS secrets.
+
+- name: Deploy Grafana Alloy
+  hosts: all:!k8s_linux
+  become: true
+  vars:
+    perimeter_root: "{{ lookup('env', 'PERIMETER_ROOT') | default('/opt/perimeter', true) }}"
+    alloy_loki_password: "{{ lookup('pipe', perimeter_root ~ '/scripts/get-secret.sh PERIMETER_LOKI_PUSH_PASSWORD') }}"
+  roles:
+    - alloy

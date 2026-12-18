@@ -199,6 +199,8 @@ class Config:
     AM_HEARTBEAT_TOKEN: str = field(
         default_factory=lambda: os.getenv("PERIMETER_AM_HEARTBEAT_TOKEN", "")
     )
+    # Bearer token Prometheus sends to GET /api/sd/hosts (unset = endpoint answers 503).
+    SD_TOKEN: str = field(default_factory=lambda: os.getenv("PERIMETER_SD_TOKEN", ""))
     DISCORD_WEBHOOK_URL: str = field(
         default_factory=lambda: os.getenv("PERIMETER_DISCORD_WEBHOOK_URL", "")
     )

@@ -1,0 +1,167 @@
+---
+# Install and configure Grafana Alloy. Idempotent: a second run reports 0 changed.
+
+- name: Require the Loki push password
+  ansible.builtin.assert:
+    that: alloy_loki_password is defined and alloy_loki_password | length > 0
+    fail_msg: "alloy_loki_password is empty — is PERIMETER_LOKI_PUSH_PASSWORD in Perimeter's secrets?"
+    quiet: true
+  no_log: true
+
+# ── Package (pinned + locked) ───────────────────────────────────────────────
+- name: Grafana RPM repository
+  ansible.builtin.yum_repository:
+    name: grafana
+    description: Grafana
+    baseurl: https://rpm.grafana.com
+    gpgkey: https://rpm.grafana.com/gpg.key
+    gpgcheck: true
+    repo_gpgcheck: true
+    sslverify: true
+  when: ansible_facts['os_family'] == "RedHat"
+
+- name: Install alloy {{ alloy_version }} (RPM)
+  ansible.builtin.dnf:
+    name: "alloy-{{ alloy_version }}"
+    state: present
+    allow_downgrade: true
+  when: ansible_facts['os_family'] == "RedHat"
+
+- name: Version lock tooling
+  ansible.builtin.dnf:
+    name: python3-dnf-plugin-versionlock
+    state: present
+  when: ansible_facts['os_family'] == "RedHat"
+
+- name: Lock alloy at {{ alloy_version }} (the weekly dnf upgrade must not move it)
+  community.general.dnf_versionlock:
+    name: "alloy-{{ alloy_version }}"
+    state: present
+  when: ansible_facts['os_family'] == "RedHat"
+
+- name: apt keyring directory
+  ansible.builtin.file:
+    path: /etc/apt/keyrings
+    state: directory
+    mode: "0755"
+  when: ansible_facts['os_family'] == "Debian"
+
+- name: Grafana apt key
+  ansible.builtin.get_url:
+    url: https://apt.grafana.com/gpg.key
+    dest: /etc/apt/keyrings/grafana.asc
+    mode: "0644"
+  when: ansible_facts['os_family'] == "Debian"
+
+- name: Grafana apt repository
+  ansible.builtin.apt_repository:
+    repo: "deb [signed-by=/etc/apt/keyrings/grafana.asc] https://apt.grafana.com stable main"
+    filename: grafana
+    state: present
+  when: ansible_facts['os_family'] == "Debian"
+
+- name: Install alloy {{ alloy_version }} (deb)
+  ansible.builtin.apt:
+    name: "alloy={{ alloy_version }}"
+    state: present
+    allow_downgrade: true
+  when: ansible_facts['os_family'] == "Debian"
+
+- name: Hold alloy at {{ alloy_version }} (apt upgrade must not move it)
+  ansible.builtin.dpkg_selections:
+    name: alloy
+    selection: hold
+  when: ansible_facts['os_family'] == "Debian"
+
+# ── Access: journal + Loki password ─────────────────────────────────────────
+- name: Let alloy read the journal
+  ansible.builtin.user:
+    name: alloy
+    groups: systemd-journal
+    append: true
+  notify: Restart alloy
+
+- name: Loki push password
+  ansible.builtin.copy:
+    content: "{{ alloy_loki_password }}"
+    dest: /etc/alloy/loki-push-password
+    owner: root
+    group: alloy
+    mode: "0640"
+  no_log: true
+  notify: Restart alloy
+
+- name: Textfile collector directory
+  ansible.builtin.file:
+    path: "{{ alloy_textfile_dir }}"
+    state: directory
+    mode: "0755"
+
+# ── Listen on all interfaces (package default is 127.0.0.1) ─────────────────
+- name: Read the package's environment file
+  ansible.builtin.slurp:
+    src: "{{ alloy_env_file }}"
+  register: alloy_env
+  vars:
+    alloy_env_file: "{{ '/etc/sysconfig/alloy' if ansible_facts['os_family'] == 'RedHat' else '/etc/default/alloy' }}"
+
+- name: The environment file must still use CUSTOM_ARGS (stop if the package changed it)
+  ansible.builtin.assert:
+    that: "'CUSTOM_ARGS=' in (alloy_env.content | b64decode)"
+    fail_msg: "No CUSTOM_ARGS= in the alloy environment file — check the package's variable name before continuing."
+    quiet: true
+
+- name: Listen on 0.0.0.0:{{ alloy_listen_port }}
+  ansible.builtin.lineinfile:
+    path: "{{ '/etc/sysconfig/alloy' if ansible_facts['os_family'] == 'RedHat' else '/etc/default/alloy' }}"
+    regexp: '^CUSTOM_ARGS='
+    line: 'CUSTOM_ARGS="--server.http.listen-addr=0.0.0.0:{{ alloy_listen_port }}"'
+  notify: Restart alloy
+
+# ── Config ──────────────────────────────────────────────────────────────────
+- name: Alloy config
+  ansible.builtin.template:
+    src: config.alloy.j2
+    dest: /etc/alloy/config.alloy
+    owner: root
+    group: alloy
+    mode: "0640"
+    validate: alloy fmt %s
+  notify: Restart alloy
+
+# ── Firewall: :12345 only from the Prometheus (k3s) nodes ───────────────────
+- name: Check services
+  ansible.builtin.service_facts:
+
+- name: Allow scrapes from the k3s nodes only
+  ansible.posix.firewalld:
+    rich_rule: 'rule family="ipv4" source address="{{ item }}" port port="{{ alloy_listen_port }}" protocol="tcp" accept'
+    permanent: true
+    immediate: true
+    state: enabled
+  loop: "{{ alloy_scrape_sources }}"
+  when: ansible_facts.services['firewalld.service'].state | default('') == 'running'
+
+- name: Note hosts without firewalld
+  ansible.builtin.debug:
+    msg: "firewalld is not running on {{ inventory_hostname }}: :{{ alloy_listen_port }} is reachable from any host that can route to it"
+  when: ansible_facts.services['firewalld.service'].state | default('') != 'running'
+
+# ── Run ─────────────────────────────────────────────────────────────────────
+- name: Apply pending restarts before the service check
+  ansible.builtin.meta: flush_handlers
+
+- name: Enable and start alloy
+  ansible.builtin.systemd:
+    name: alloy
+    enabled: true
+    state: started
+
+- name: Alloy answers on :{{ alloy_listen_port }}
+  ansible.builtin.uri:
+    url: "http://127.0.0.1:{{ alloy_listen_port }}/-/ready"
+  register: alloy_ready
+  retries: 10
+  delay: 3
+  until: alloy_ready.status == 200
+  changed_when: false

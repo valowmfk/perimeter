@@ -1,0 +1,23 @@
+---
+# Grafana Alloy: host metrics (pulled by Prometheus via Perimeter's /api/sd/hosts)
+# and journald logs (pushed to Loki).
+
+# Pinned to the cluster's Alloy version. Also version-locked on the host so the
+# weekly OS-update schedule can't move it.
+alloy_version: "1.21.3"
+alloy_listen_port: 12345
+
+# Only these may scrape :12345 (the k3s nodes running Prometheus).
+alloy_scrape_sources:
+  - 10.1.55.25
+  - 10.1.55.26
+  - 10.1.55.27
+
+alloy_loki_url: "https://loki.home.klouda.co/loki/api/v1/push"
+alloy_loki_user: alloy
+# alloy_loki_password: required — the playbook supplies it from Perimeter's secrets.
+
+# The host label in Loki: the VM's FQDN (inventory names are FQDNs).
+alloy_host_label: "{{ inventory_hostname }}"
+
+alloy_textfile_dir: /var/lib/alloy/textfile

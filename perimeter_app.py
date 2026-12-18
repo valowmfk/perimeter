@@ -133,6 +133,8 @@ def create_app() -> Flask:
     # SOPS secrets are set, so no FEATURES flag is needed to gate it.
     from routes.alerts_bp import alerts_bp
     app.register_blueprint(alerts_bp)
+    from routes.sd_bp import sd_bp          # Prometheus service discovery (token-gated)
+    app.register_blueprint(sd_bp)
 
     return app
 
