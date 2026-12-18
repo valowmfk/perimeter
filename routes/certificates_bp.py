@@ -434,7 +434,7 @@ def cert_execute():
     wildcard = data.get("wildcard", False)
     sans = data.get("sans", "").strip().lower()
     action = data.get("action", "obtain")
-    email = data.get("email", cfg.CERTBOT_EMAIL)
+    email = (data.get("email") or "").strip() or cfg.CERTBOT_EMAIL
     environment = data.get("environment", "production")
     dry_run = data.get("dry_run", False)
     create_playbook = data.get("create_playbook", False)
@@ -443,6 +443,8 @@ def cert_execute():
 
     if not base_domain or base_domain not in CERT_DOMAINS:
         return api_error("Invalid domain")
+    if action != "revoke" and not email:
+        return api_error("An email is required (field, or CERTBOT_EMAIL in the config)")
 
     config = CERT_DOMAINS[base_domain]
     session_id = str(uuid.uuid4())

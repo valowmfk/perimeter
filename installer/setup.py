@@ -56,7 +56,7 @@ def _tty_input(prompt_text: str) -> str:
                 install_dir = sys.argv[i + 1]
         print(f"\n\n  {BOLD}Bootstrap complete!{NC_EARLY} Interactive setup needs a terminal.")
         print(f"  Run this command to finish setup:\n")
-        print(f"    sudo {install_dir}/venv/bin/python3 {install_dir}/installer/setup.py --install-dir {install_dir}\n")
+        print(f"    sudo python3 {install_dir}/installer/setup.py --install-dir {install_dir}\n")
         sys.exit(0)
 
 
@@ -1340,17 +1340,22 @@ def main():
     # Screen 7: Feature-specific credentials
     creds = screen_feature_creds(features)
 
-    # Screen 8: Write all config
-    screen_write_config(
-        install_dir=install_dir,
-        user_config=user_config,
-        features=features,
-        proxmox=proxmox,
-        network=network,
-        ssh=ssh,
-        creds=creds,
-        homelab_name=homelab_name,
-    )
+    # Screen 8: Write all config. umask 077 so secret files (Age key, plaintext env,
+    # Terraform credentials) are never world-readable, not even before their chmod.
+    old_umask = os.umask(0o077)
+    try:
+        screen_write_config(
+            install_dir=install_dir,
+            user_config=user_config,
+            features=features,
+            proxmox=proxmox,
+            network=network,
+            ssh=ssh,
+            creds=creds,
+            homelab_name=homelab_name,
+        )
+    finally:
+        os.umask(old_umask)
 
     # Screen 9: Start service + summary
     screen_start_service(features, install_dir, proxy_only=bool(network['allowed_sources']))

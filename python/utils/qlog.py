@@ -12,6 +12,7 @@ This module is the backend that axapi.utils delegates to.
 from __future__ import annotations
 
 import logging
+import re
 import logging.handlers
 import os
 import sys
@@ -79,6 +80,15 @@ def _json_dumps(obj: dict) -> str:
 
 # ── Console Formatter (ANSI) ─────────────────────────────────
 
+# Control characters except tab: a CR/LF/ESC in a logged value (e.g. a request header in
+# an AUDIT line) would otherwise forge extra journald lines or terminal escapes.
+_CONTROL_CHARS = re.compile(r"[\x00-\x08\x0a-\x1f\x7f]")
+
+
+def _escape_controls(msg: str) -> str:
+    return _CONTROL_CHARS.sub(lambda m: f"\\x{ord(m.group()):02x}", msg)
+
+
 class ANSIFormatter(logging.Formatter):
     """Human-readable format matching the original qlog() output.
 
@@ -95,7 +105,7 @@ class ANSIFormatter(logging.Formatter):
         component_str = f"PERIMETER-{component}" if component else "PERIMETER"
         cid = get_correlation_id()
         cid_tag = f" [{cid[:8]}]" if cid else ""
-        return f"[{time_str}] [{self.CYAN}{component_str}{self.RESET}]{cid_tag} {record.getMessage()}"
+        return f"[{time_str}] [{self.CYAN}{component_str}{self.RESET}]{cid_tag} {_escape_controls(record.getMessage())}"
 
 
 # ── Logger Setup ─────────────────────────────────────────────

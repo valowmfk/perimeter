@@ -94,6 +94,7 @@ def api_create_vm():
     node = data.get("node", cfg.PM_NODE)
     vm_type = data.get("vm_type", "linux")
     acos_version = data.get("acos_version", "")
+    include_dotfiles = bool(data.get("include_dotfiles", True))
 
     bridges = data.get("bridges")
     if not bridges:
@@ -116,7 +117,7 @@ def api_create_vm():
     if not available:
         return api_error(reason)
 
-    audit_log("vm_create", f"{hostname} (VMID {vm_id_int})", f"type={vm_type} ip={ip} template={template}")
+    audit_log("vm_create", f"{hostname} (VMID {vm_id_int})", f"type={vm_type} ip={ip} template={template} dotfiles={include_dotfiles}")
 
     if vm_type not in ("vthunder", "linux", "vyos"):
         return api_error(f"Unknown vm_type '{vm_type}'")
@@ -128,6 +129,7 @@ def api_create_vm():
         cpu=cpu or 2, ram=ram or 4096, disk=disk or 32, node=node,
         vm_type=vm_type, acos_version=acos_version, bridges=bridges,
         template_id=int(template_id) if template_id else 0,
+        include_dotfiles=include_dotfiles,
     )
 
     return jsonify({

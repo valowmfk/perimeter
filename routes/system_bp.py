@@ -345,6 +345,9 @@ def api_vthunder_create_vip():
         if not b.get("name") or not b.get("ip") or not b.get("port"):
             return api_error("Each backend requires name, ip, and port")
 
+    from .audit import audit_log
+    audit_log("vip_create", f"{config['vip_name']} → {host}/{partition}",
+              f"vip_ip={config['vip_ip']} backends={len(backends)}")
     try:
         result = create_slb_config(
             host=host,
@@ -376,6 +379,8 @@ def api_vthunder_destroy_vip():
 
     cleanup_servers = data.get("cleanup_servers", True)
 
+    from .audit import audit_log
+    audit_log("vip_destroy", f"{vip_name} → {host}/{partition}", f"cleanup_servers={cleanup_servers}")
     try:
         result = destroy_slb_config(
             host=host,

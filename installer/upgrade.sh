@@ -33,6 +33,12 @@ fi
 
 cd "$INSTALL_DIR"
 
+# git hooks, requirements.txt, the venv and terraform/ are all writable by the
+# service user, so the pull/pip/terraform steps run as that user, never as root.
+# Only the systemctl steps below need root.
+SVC_USER="$(stat -c %U "$INSTALL_DIR")"
+as_svc() { runuser -u "$SVC_USER" -- "$@"; }
+
 # ── Read current version ────────────────────────────────────
 OLD_VERSION="unknown"
 if [[ -f VERSION ]]; then
@@ -48,8 +54,8 @@ echo ""
 
 # ── Step 1: Pull latest code ────────────────────────────────
 info "Pulling latest code..."
-if git rev-parse --is-inside-work-tree > /dev/null 2>&1; then
-    git pull --ff-only
+if as_svc git rev-parse --is-inside-work-tree > /dev/null 2>&1; then
+    as_svc git pull --ff-only
     ok "Code updated"
 else
     fail "Not a git repository. Clone fresh or use git pull manually."
@@ -66,13 +72,12 @@ info "Upgrading: v${OLD_VERSION} → v${NEW_VERSION}"
 # ── Step 2: Update Python dependencies ──────────────────────
 info "Updating Python dependencies..."
 if [[ -d "$INSTALL_DIR/venv" ]]; then
-    "$INSTALL_DIR/venv/bin/pip" install -q -r "$INSTALL_DIR/requirements.txt" 2>/dev/null
+    as_svc "$INSTALL_DIR/venv/bin/pip" install -q -r "$INSTALL_DIR/requirements.txt" 2>/dev/null
     ok "Dependencies updated (venv)"
-elif command -v pip3 &> /dev/null; then
-    pip3 install -q -r "$INSTALL_DIR/requirements.txt" 2>/dev/null
-    ok "Dependencies updated (system pip)"
 else
-    warn "pip3 not found — skip dependency update"
+    # System-wide pip as root would install whatever requirements.txt says.
+    warn "No venv — not running pip as root. Review requirements.txt, then run:"
+    echo "    sudo pip3 install -r $INSTALL_DIR/requirements.txt"
 fi
 
 # ── Step 3: Initialize Terraform providers ──────────────────
@@ -80,7 +85,7 @@ info "Initializing Terraform providers..."
 for ws in linux_vm vthunder_vm vyos_vm; do
     ws_dir="$INSTALL_DIR/terraform/$ws"
     if [[ -f "$ws_dir/main.tf" ]]; then
-        (cd "$ws_dir" && terraform init -upgrade -input=false > /dev/null 2>&1) && ok "  $ws" || warn "  $ws — init failed (non-fatal)"
+        as_svc terraform -chdir="$ws_dir" init -upgrade -input=false > /dev/null 2>&1 && ok "  $ws" || warn "  $ws — init failed (non-fatal)"
     fi
 done
 

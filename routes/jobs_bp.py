@@ -54,7 +54,9 @@ def api_task_status(task_id):
 def api_task_cancel(task_id):
     """Cancel a running Celery task."""
     from celery_app import celery
+    from .audit import audit_log
 
+    audit_log("task_cancel", task_id)
     celery.control.revoke(task_id, terminate=True, signal="SIGTERM")
 
     # Update Redis metadata

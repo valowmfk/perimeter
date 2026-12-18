@@ -3,8 +3,9 @@
 Logs are pushed to Loki in JSON format. If Loki is unavailable, logs are
 written to stdout via qlog as a fallback (still captured by journald).
 
-Traefik sets X-Forwarded-User after authentication; we trust that header
-since Flask only listens on localhost behind the reverse proxy.
+Traefik sets X-Forwarded-User after authentication. Flask listens on the LAN
+and only PERIMETER_ALLOWED_SOURCES may connect, but any allowed source (or
+loopback) could set that header, so each entry also records the real TCP peer.
 """
 from __future__ import annotations
 
@@ -80,6 +81,7 @@ def audit_log(action: str, target: str, detail: Optional[str] = None) -> None:
         "action": action,
         "user": _get_user(),
         "source_ip": _get_source_ip(),
+        "peer": request.remote_addr or "unknown",  # the TCP source; headers above are client-supplied
         "target": target,
     }
     if detail:
@@ -87,7 +89,7 @@ def audit_log(action: str, target: str, detail: Optional[str] = None) -> None:
 
     # Always log to stdout (captured by journald / qlog pipeline)
     from axapi.utils import qlog
-    qlog("AUDIT", f"{entry['user']} | {action} | {target}" + (f" | {detail}" if detail else ""))
+    qlog("AUDIT", f"{entry['user']} (via {entry['peer']}) | {action} | {target}" + (f" | {detail}" if detail else ""))
 
     # Async push to Loki
     Thread(target=_push_to_loki, args=(entry,), daemon=True).start()

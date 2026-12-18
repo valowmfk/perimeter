@@ -534,7 +534,8 @@ export function startDeploy() {
     fetch("/api/create_vm", {
         method: "POST",
         headers: {"Content-Type": "application/json"},
-        body: JSON.stringify({ hostname, ip, vm_id, template, template_id, cpu, ram, disk, node, vm_type, acos_version, bridges })
+        body: JSON.stringify({ hostname, ip, vm_id, template, template_id, cpu, ram, disk, node, vm_type, acos_version, bridges,
+                               include_dotfiles: document.getElementById("includeDotfiles")?.checked ?? true })
     })
     .then(response => {
         if (!response.ok) {

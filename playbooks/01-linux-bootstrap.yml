@@ -331,38 +331,46 @@
   vars:
     user: "{{ bootstrap_user | default(ansible_user | default('perimeter')) }}"
     dotdir: "/home/{{ user }}/dotfiles"
+    # Optional: a git repo with `config` and `zsh` stow packages. Unset = skip this play.
+    # Set PERIMETER_DOTFILES_REPO in the worker's environment (e.g. /etc/perimeter-env).
+    dotfiles_repo: "{{ lookup('env', 'PERIMETER_DOTFILES_REPO') }}"
+    dotfiles_version: "{{ lookup('env', 'PERIMETER_DOTFILES_VERSION') | default('main', true) }}"
+    # Per-VM "Include dotfiles" checkbox; unset (fleets, re-bootstrap) = include.
+    include_dotfiles: "{{ lookup('env', 'PERIMETER_INCLUDE_DOTFILES') | default('1', true) | bool }}"
 
   tasks:
+    - name: Dotfiles (only when PERIMETER_DOTFILES_REPO is set and the VM wants them)
+      when: dotfiles_repo | length > 0 and include_dotfiles | bool
+      block:
+        - name: Check if git is available
+          command: which git
+          register: git_check
+          changed_when: false
+          ignore_errors: true
 
-    - name: Check if git is available
-      command: which git
-      register: git_check
-      changed_when: false
-      ignore_errors: true
+        - name: Clone dotfiles repo as user
+          become_user: "{{ user }}"
+          git:
+            repo: "{{ dotfiles_repo }}"
+            dest: "{{ dotdir }}"
+            version: "{{ dotfiles_version }}"
+          when: git_check is succeeded
 
-    - name: Clone dotfiles repo as user
-      become_user: "{{ user }}"
-      git:
-        repo: "https://github.com/valowmfk/dotfiles.git"
-        dest: "{{ dotdir }}"
-        version: main
-      when: git_check is succeeded
+        - name: Check if stow is available
+          command: which stow
+          register: stow_check
+          changed_when: false
+          ignore_errors: true
 
-    - name: Check if stow is available
-      command: which stow
-      register: stow_check
-      changed_when: false
-      ignore_errors: true
-
-    - name: Stow dotfiles packages
-      become_user: "{{ user }}"
-      shell: |
-        cd {{ dotdir }}
-        stow config
-        stow zsh
-      args:
-        executable: /bin/bash
-      when: git_check is succeeded and stow_check is succeeded
+        - name: Stow dotfiles packages
+          become_user: "{{ user }}"
+          shell: |
+            cd {{ dotdir }}
+            stow config
+            stow zsh
+          args:
+            executable: /bin/bash
+          when: git_check is succeeded and stow_check is succeeded
 
 # =====================================================================
 # 8. Install OS-Specific MOTD
@@ -433,6 +441,8 @@
   become: yes
   vars:
     user: "{{ bootstrap_user | default(ansible_user | default('perimeter')) }}"
+    # Goes with the dotfiles: unticked "Include dotfiles" keeps the default (bash) shell.
+    include_dotfiles: "{{ lookup('env', 'PERIMETER_INCLUDE_DOTFILES') | default('1', true) | bool }}"
 
   tasks:
 
@@ -445,7 +455,7 @@
       user:
         name: "{{ user }}"
         shell: /bin/zsh
-      when: zshcheck.stat.exists
+      when: zshcheck.stat.exists and include_dotfiles | bool
 
 # =====================================================================
 # 10. Copy Oh My Posh binary to /usr/local/bin (if present)

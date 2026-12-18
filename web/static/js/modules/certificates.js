@@ -452,7 +452,7 @@ export async function executeCertAction() {
     const action = document.getElementById('certActionSelect').value;
     const createPlaybook = document.getElementById('certCreatePlaybook').checked;
     const playbookName = document.getElementById('certPlaybookName').value;
-    const email = document.getElementById('certEmail').value || 'admin@example.com';
+    const email = document.getElementById('certEmail').value.trim();  // empty = server's CERTBOT_EMAIL
     const environment = document.getElementById('certEnvSelect').value;
     const dryRun = document.getElementById('certDryRun').checked;
     const extraFlags = document.getElementById('certExtraFlags').value.trim();

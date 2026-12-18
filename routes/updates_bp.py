@@ -342,6 +342,7 @@ def api_updates_schedules_patch(sid):
         return api_error("Schedule not found", 404)
     data = request.json or {}
     if "enabled" in data:
+        audit_log("updates_schedule_toggle", f"schedule {sid}", f"enabled={bool(data['enabled'])}")
         scheduler.set_enabled(sid, bool(data["enabled"]))
     return jsonify(scheduler.get_schedule(sid))
 

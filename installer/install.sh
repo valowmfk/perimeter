@@ -9,7 +9,13 @@ set -euo pipefail
 INSTALL_DIR="${INSTALL_DIR:-/opt/perimeter}"
 SOPS_VERSION="3.11.0"
 AGE_VERSION="1.3.1"
-INSTALLER_LOG="/tmp/perimeter-install.log"
+# Pinned SHA-256 of the release downloads; installed as root, so a swapped file must not run.
+# sops: from the release's checksums.txt. age: no published sums, pinned at first download.
+SOPS_SHA256="775f1384d55decfad228e7196a3f683791914f92a473f78fc47700531c29dfef"
+AGE_SHA256="bdc69c09cbdd6cf8b1f333d372a1f58247b3a33146406333e30c0f26e8f51377"
+# Private temp dir: fixed /tmp paths can be pre-created by another local user.
+WORK_DIR="$(mktemp -d /tmp/perimeter-install.XXXXXX)"
+INSTALLER_LOG="$WORK_DIR/install.log"
 
 # ── Colors ────────────────────────────────────
 RED='\033[0;31m'
@@ -187,9 +193,11 @@ if command -v sops &> /dev/null; then
     ok "SOPS already installed: $(sops --version 2>&1 | head -1)"
 else
     info "Downloading SOPS v${SOPS_VERSION}..."
-    run_quiet curl -sLo /usr/local/bin/sops \
+    run_quiet curl -sfLo "$WORK_DIR/sops" \
         "https://github.com/getsops/sops/releases/download/v${SOPS_VERSION}/sops-v${SOPS_VERSION}.linux.amd64"
-    chmod +x /usr/local/bin/sops
+    echo "${SOPS_SHA256}  $WORK_DIR/sops" | sha256sum -c --quiet - || { fail "SOPS checksum mismatch"; exit 1; }
+    install -m 0755 "$WORK_DIR/sops" /usr/local/bin/sops
+    rm -f "$WORK_DIR/sops"
     ok "SOPS installed: v${SOPS_VERSION}"
 fi
 
@@ -197,13 +205,12 @@ if command -v age &> /dev/null; then
     ok "Age already installed: $(age --version 2>&1)"
 else
     info "Downloading Age v${AGE_VERSION}..."
-    run_quiet curl -sLo /tmp/age.tar.gz \
+    run_quiet curl -sfLo "$WORK_DIR/age.tar.gz" \
         "https://github.com/FiloSottile/age/releases/download/v${AGE_VERSION}/age-v${AGE_VERSION}-linux-amd64.tar.gz"
-    tar xf /tmp/age.tar.gz -C /tmp
-    cp /tmp/age/age /usr/local/bin/age
-    cp /tmp/age/age-keygen /usr/local/bin/age-keygen
-    chmod +x /usr/local/bin/age /usr/local/bin/age-keygen
-    rm -rf /tmp/age /tmp/age.tar.gz
+    echo "${AGE_SHA256}  $WORK_DIR/age.tar.gz" | sha256sum -c --quiet - || { fail "Age checksum mismatch"; exit 1; }
+    tar xf "$WORK_DIR/age.tar.gz" -C "$WORK_DIR"
+    install -m 0755 "$WORK_DIR/age/age" "$WORK_DIR/age/age-keygen" /usr/local/bin/
+    rm -rf "$WORK_DIR/age" "$WORK_DIR/age.tar.gz"
     ok "Age installed: v${AGE_VERSION}"
 fi
 
@@ -307,23 +314,29 @@ else
     ok "Virtual environment created at $VENV_DIR"
 fi
 
-# Use venv pip for all remaining installs
+# Use venv pip for all remaining installs. On a re-run the venv belongs to the service
+# user (setup.py chowns the install dir), so run its pip as that user, never as root.
 VENV_PIP="$VENV_DIR/bin/pip"
-VENV_PYTHON="$VENV_DIR/bin/python3"
+VENV_OWNER="$(stat -c %U "$VENV_DIR")"
+if [[ "$VENV_OWNER" != "root" ]]; then
+    VENV_PIP_AS=(runuser -u "$VENV_OWNER" -- "$VENV_PIP")
+else
+    VENV_PIP_AS=("$VENV_PIP")
+fi
 
 info "Upgrading pip..."
-run_quiet "$VENV_PIP" install --upgrade pip
+run_quiet "${VENV_PIP_AS[@]}" install --upgrade pip
 
 # ── Python dependencies ──────────────────────
 header "Installing Python Dependencies"
 
 cd "$INSTALL_DIR"
-run_quiet "$VENV_PIP" install -r requirements.txt
+run_quiet "${VENV_PIP_AS[@]}" install -r requirements.txt
 ok "Python packages installed"
 
 # ── Celery worker dependency ─────────────────
 info "Installing Celery with Redis support..."
-run_quiet "$VENV_PIP" install "celery[redis]"
+run_quiet "${VENV_PIP_AS[@]}" install "celery[redis]"
 ok "Celery installed"
 
 # ── Hand off to Python setup ─────────────────
@@ -335,4 +348,5 @@ echo ""
 trap - EXIT
 
 # Re-open stdin from terminal (stdin is consumed by curl pipe)
-"$VENV_PYTHON" "$INSTALL_DIR/installer/setup.py" --install-dir "$INSTALL_DIR" < /dev/tty
+# System python3: setup.py is stdlib-only, and root must not run the (service-user-writable) venv.
+python3 "$INSTALL_DIR/installer/setup.py" --install-dir "$INSTALL_DIR" < /dev/tty

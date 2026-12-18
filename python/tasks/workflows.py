@@ -217,7 +217,7 @@ def _run_subprocess(task, cmd, cwd, env_extra=None, channel=None, capture_recap=
 
 @celery.task(bind=True, name="perimeter.provision_vm")
 def provision_vm(self, hostname, ip, vm_id, template, cpu, ram, disk, node,
-                 vm_type, acos_version, bridges, template_id=0):
+                 vm_type, acos_version, bridges, template_id=0, include_dotfiles=True):
     """Provision a VM (Linux, vThunder, or VyOS)."""
     VM_PROVISIONS_ACTIVE.inc()
 
@@ -232,7 +232,9 @@ def provision_vm(self, hostname, ip, vm_id, template, cpu, ram, disk, node,
         vm_type, acos_version or "", json.dumps(bridges),
     ]
 
-    result = _run_subprocess(self, cmd, work_dir)
+    # Read by playbooks/01-linux-bootstrap.yml (dotfiles + zsh login shell plays).
+    result = _run_subprocess(self, cmd, work_dir,
+                             env_extra={"PERIMETER_INCLUDE_DOTFILES": "1" if include_dotfiles else "0"})
 
     VM_PROVISIONS.labels(vm_type=vm_type, status=result["status"]).inc()
     VM_PROVISIONS_ACTIVE.dec()
