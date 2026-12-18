@@ -362,6 +362,16 @@
           changed_when: false
           ignore_errors: true
 
+        # Prompt used by the dotfiles' .zshrc (skipped there if absent). Pinned release,
+        # checked against its published checksum; installed on the VM, not copied from here.
+        - name: Install oh-my-posh (pinned)
+          get_url:
+            url: "https://github.com/JanDeDobbeleer/oh-my-posh/releases/download/v27.0.0/posh-linux-amd64"
+            dest: /usr/local/bin/oh-my-posh
+            checksum: "sha256:326dd25a67c8e8ff0fe88f003ed5690985fdf97d1e946f806b4aa45646ca28a9"
+            mode: "0755"
+          when: ansible_architecture == "x86_64"
+
         - name: Stow dotfiles packages
           become_user: "{{ user }}"
           shell: |
@@ -457,25 +467,3 @@
         shell: /bin/zsh
       when: zshcheck.stat.exists and include_dotfiles | bool
 
-# =====================================================================
-# 10. Copy Oh My Posh binary to /usr/local/bin (if present)
-# =====================================================================
-- name: Copy oh-my-posh system-wide
-  hosts: all
-  become: yes
-  vars:
-    user: "{{ bootstrap_user | default(ansible_user | default('perimeter')) }}"
-
-  tasks:
-
-    - name: Check if user-level oh-my-posh exists
-      stat:
-        path: "/home/{{ user }}/.local/bin/oh-my-posh"
-      register: omp_bin
-
-    - name: Copy oh-my-posh to /usr/local/bin
-      copy:
-        src: "/home/{{ user }}/.local/bin/oh-my-posh"
-        dest: "/usr/local/bin/oh-my-posh"
-        mode: "0755"
-      when: omp_bin.stat.exists
