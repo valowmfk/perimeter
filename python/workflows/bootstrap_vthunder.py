@@ -4,10 +4,7 @@ import json
 import subprocess
 import sys
 import time
-import threading
 from dataclasses import dataclass
-from functools import partial
-from http.server import HTTPServer, SimpleHTTPRequestHandler
 from pathlib import Path
 from typing import Any, Dict, Optional, Tuple
 
@@ -18,6 +15,7 @@ from axapi.client import AxapiClient, AxapiAuthError, AxapiError
 from axapi.utils import qlog, qlog_success, qlog_warning, qlog_error
 from utils.qlog import init_correlation_id_from_env
 from utils.sops_env import load_env
+from utils.key_server import start_pubkey_server
 
 COMPONENT = "VTH-BOOT"
 DEFAULT_ENV_FILE = str(Path(__file__).resolve().parent.parent.parent / "secrets" / "perimeter.enc.env")
@@ -702,25 +700,6 @@ def _reboot_if_requested_with_client(
 # SSH pubkey import helpers
 # ---------------------------------------------------------------------------
 
-class _QuietHTTPHandler(SimpleHTTPRequestHandler):
-    """HTTP handler that suppresses log output."""
-    def log_message(self, format, *args):
-        pass  # Silence request logging
-
-
-def _start_key_server(pubkey_path: str, port: int = 8099) -> tuple[HTTPServer, threading.Thread]:
-    """
-    Start a temporary HTTP server to serve the SSH public key file.
-    Returns (server, thread) so the caller can shut it down.
-    """
-    key_dir = str(Path(pubkey_path).parent)
-    handler = partial(_QuietHTTPHandler, directory=key_dir)
-    server = HTTPServer(("0.0.0.0", port), handler)
-    thread = threading.Thread(target=server.serve_forever, daemon=True)
-    thread.start()
-    return server, thread
-
-
 def _import_ssh_pubkey_with_client(
     client: AxapiClient,
     env: BootstrapEnv,
@@ -881,9 +860,9 @@ def run_vthunder_bootstrap(
     key_server_port = 8099
     if env.ssh_pubkey_path and env.perimeter_ip:
         try:
-            key_server, _ = _start_key_server(env.ssh_pubkey_path, port=key_server_port)
+            key_server = start_pubkey_server(env.ssh_pubkey_path, port=key_server_port)
             qlog(COMPONENT, f"SSH pubkey server started on port {key_server_port}")
-        except OSError as exc:
+        except (OSError, ValueError) as exc:
             qlog_warning(COMPONENT, f"Could not start key server: {exc}; SSH pubkey import will be skipped.")
 
     try:

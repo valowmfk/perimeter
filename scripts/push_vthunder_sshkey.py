@@ -11,9 +11,6 @@ from __future__ import annotations
 
 import argparse
 import sys
-import threading
-from functools import partial
-from http.server import HTTPServer, SimpleHTTPRequestHandler
 from pathlib import Path
 
 # Add project root to path so we can import axapi
@@ -21,11 +18,12 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "python"))
 
 from axapi.client import AxapiClient, AxapiError
 from utils.sops_env import load_env
+from utils.key_server import start_pubkey_server
 
 # --- Config ---
 _env = load_env()
 PUBKEY_PATH = Path.home() / ".ssh" / "ansible_vthunder.pub"
-PERIMETER_IP = _env.get("PERIMETER_IP", _env.get("PERIMETER_IP", ""))
+PERIMETER_IP = _env.get("PERIMETER_IP", _env.get("QBRANCH_IP", ""))
 KEY_SERVER_PORT = 8099
 ADMIN_USER = _env.get("VTH_DEFAULT_ADMIN_USER", "admin")
 ADMIN_PASS = _env.get("VTH_ADMIN_PASS", "")
@@ -38,19 +36,6 @@ ALL_VTHUNDERS = [
     "vth-den.home.klouda.co",
     "vth-auto.home.klouda.co",
 ]
-
-
-class _QuietHTTPHandler(SimpleHTTPRequestHandler):
-    def log_message(self, format, *args):
-        pass
-
-
-def start_key_server(pubkey_path: Path, port: int) -> HTTPServer:
-    handler = partial(_QuietHTTPHandler, directory=str(pubkey_path.parent))
-    server = HTTPServer(("0.0.0.0", port), handler)
-    thread = threading.Thread(target=server.serve_forever, daemon=True)
-    thread.start()
-    return server
 
 
 def push_key_to_host(host: str, file_url: str, dry_run: bool = False) -> bool:
@@ -112,7 +97,7 @@ def main():
     print(f"Dry run:    {args.dry_run}")
     print()
 
-    server = start_key_server(PUBKEY_PATH, KEY_SERVER_PORT)
+    server = start_pubkey_server(PUBKEY_PATH, KEY_SERVER_PORT)
 
     try:
         ok = 0
