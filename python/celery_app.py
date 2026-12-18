@@ -39,6 +39,10 @@ celery.conf.beat_schedule = {
         "task": "perimeter.scheduler_tick",
         "schedule": 60.0,
     },
+    "alertmanager-heartbeat-check": {
+        "task": "perimeter.alertmanager_heartbeat_check",
+        "schedule": 60.0,
+    },
 }
 
 # Explicitly import task modules so they register with Celery

@@ -36,6 +36,7 @@ import { loadUpdatesOverview, checkNodes, refreshArgocd,
          refreshRenovate, syncArgoApp, toggleRunDetail, viewRunLog,
          renovateOverrideStart, renovateOverrideConfirm,
          createSchedule, toggleSchedule, deleteSchedule, onSchedFreqChange } from './modules/updates.js';
+import { refreshHeartbeat } from './modules/alerts.js';
 
 /* ============================
    Rail View Switching System
@@ -602,6 +603,10 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // Global job feed — surface scheduler-fired runs in the stream
     startJobFeed();
+
+    // Alerting dead-man's switch — header chip (dormant until its secrets are set)
+    refreshHeartbeat();
+    setInterval(refreshHeartbeat, 30000);
 });
 
 window.addEventListener('load', () => {

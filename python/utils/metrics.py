@@ -67,3 +67,9 @@ PIHOLE_UP = Gauge(
     "perimeter_pihole_up",
     "Pi-hole reachability (1=up, 0=down)",
 )
+
+# ── Alerting dead-man's switch ────────────────────────────────
+ALERTMANAGER_HEARTBEAT_AGE = Gauge(
+    "perimeter_alertmanager_heartbeat_age_seconds",
+    "Seconds since the last Alertmanager Watchdog heartbeat (NaN before the first)",
+)

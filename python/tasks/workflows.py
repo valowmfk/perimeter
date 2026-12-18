@@ -7,6 +7,7 @@ for SSE streaming to the browser.
 import os
 import subprocess
 import time
+from datetime import datetime, timezone
 
 import redis
 
@@ -19,6 +20,10 @@ _redis = redis.Redis.from_url(cfg.REDIS_URL)
 
 RUN_LOG_DIR = cfg.ROOT_DIR / "state" / "run_logs"
 RUN_LOG_MAX_AGE_DAYS = 30
+
+# When this worker process started — the alerting heartbeat check stays quiet for
+# its first GRACE_SECONDS so a Perimeter restart never pages (in-memory on purpose).
+_WORKER_START = datetime.now(timezone.utc)
 
 
 def _prune_run_logs(log_dir, max_age_days=RUN_LOG_MAX_AGE_DAYS):
@@ -382,6 +387,16 @@ def scheduler_tick():
         scheduler.mark_fired(s["id"])
         fired.append(s["id"])
     return {"fired": fired}
+
+
+@celery.task(name="perimeter.alertmanager_heartbeat_check")
+def alertmanager_heartbeat_check():
+    """Beat tick (60s): page via Discord if the Alertmanager Watchdog heartbeat
+    goes stale. No-op until its SOPS secrets (token + webhook) are set."""
+    from helpers import heartbeat
+    if not heartbeat.configured():
+        return {"skipped": "not configured"}
+    return heartbeat.evaluate_and_notify(process_start=_WORKER_START)
 
 
 # ── Template Refresh ─────────────────────────────────────

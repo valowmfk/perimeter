@@ -173,6 +173,16 @@ class Config:
     )
     GITHUB_CACHE_TTL: int = 60  # seconds
 
+    # ── Alerting dead-man's switch (observational; see helpers/heartbeat.py) ──
+    # Perimeter is the outside observer for the in-cluster Alertmanager pipeline.
+    # Both unset ⇒ feature dormant (POST 503s, checker no-ops). SOPS secrets.
+    AM_HEARTBEAT_TOKEN: str = field(
+        default_factory=lambda: os.getenv("PERIMETER_AM_HEARTBEAT_TOKEN", "")
+    )
+    DISCORD_WEBHOOK_URL: str = field(
+        default_factory=lambda: os.getenv("PERIMETER_DISCORD_WEBHOOK_URL", "")
+    )
+
     # ── Certificates ────────────────────────────────────────────
     CERTBOT_EMAIL: str = field(
         default_factory=lambda: os.getenv("CERTBOT_EMAIL", "")

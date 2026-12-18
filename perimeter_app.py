@@ -98,6 +98,12 @@ def create_app() -> Flask:
     def metrics():
         from prometheus_client import generate_latest, CONTENT_TYPE_LATEST
         from flask import Response
+        # Alertmanager heartbeat age is computed at scrape time from durable state
+        # (NaN until the first heartbeat arrives).
+        from helpers import heartbeat
+        from utils.metrics import ALERTMANAGER_HEARTBEAT_AGE
+        _age = heartbeat.get_status()["age_seconds"]
+        ALERTMANAGER_HEARTBEAT_AGE.set(float("nan") if _age is None else _age)
         return Response(generate_latest(), mimetype=CONTENT_TYPE_LATEST)
 
     # ── Register blueprints (conditional on feature flags) ──
@@ -126,6 +132,11 @@ def create_app() -> Flask:
     if cfg.FEATURES.get("updates", False):
         from routes.updates_bp import updates_bp
         app.register_blueprint(updates_bp)
+
+    # Alerting dead-man's switch — always mounted; dormant (POST 503s) until its
+    # SOPS secrets are set, so no FEATURES flag is needed to gate it.
+    from routes.alerts_bp import alerts_bp
+    app.register_blueprint(alerts_bp)
 
     return app
 
