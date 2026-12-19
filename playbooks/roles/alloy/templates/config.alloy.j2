@@ -1,5 +1,22 @@
 // Managed by Perimeter (Ansible role "alloy"). Do not edit by hand.
 prometheus.exporter.unix "default" {
+{% if 'edge' in group_names %}
+  // Jetson (Tegra kernel): cpufreq/stats/trans_table is too large to read, so this collector fails every scrape.
+  disable_collectors = ["cpufreq"]
+{% endif %}
+{% if 'hypervisors' in group_names %}
+  // Proxmox: skip ZFS zvols and VM tap/firewall-bridge interfaces (~10x the series, churning as VMs
+  // start and stop). Physical disks (sd*, nvme*), physical NICs, vmbr* and vlan* stay.
+  disk {
+    device_exclude = "^(zd|dm-|sr|ram|loop)\\d.*"
+  }
+  netdev {
+    device_exclude = "^(tap|fwbr|fwpr|fwln|veth)"
+  }
+  netclass {
+    ignored_devices = "^(tap|fwbr|fwpr|fwln|veth)"
+  }
+{% endif %}
   textfile {
     directory = "{{ alloy_textfile_dir }}"
   }
