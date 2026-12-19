@@ -132,8 +132,11 @@ def probe_targets(cov: dict, health: dict) -> list:
         state = (health.get(vmid) or {}).get("status")
         if vmid in cov["ignore"] or g["bucket"] not in PROBED or state != "running":
             continue
-        hosts.append((g["vm"], g["address"], {"kind": g.get("kind", "vm"), "method": g["method"],
-                                              "bucket": g["bucket"], "state": state, "vmid": str(vmid)}))
+        labels = {"kind": g.get("kind", "vm"), "method": g["method"], "bucket": g["bucket"], "state": state,
+                  "vmid": str(vmid)}
+        if (health.get(vmid) or {}).get("node"):  # lets Alertmanager hide guest alerts while their node is down
+            labels["proxmox_node"] = health[vmid]["node"]
+        hosts.append((g["vm"], g["address"], labels))
     for h in cov["static"]:
         hosts.append((h["name"], h["address"], {"kind": h.get("kind", ""), "method": h["method"],
                                                 "bucket": h.get("bucket", "unknown")}))
@@ -154,7 +157,7 @@ def api_sd_probes():
         cov = load_coverage()
     except (ValueError, TypeError, AttributeError, OSError) as e:
         return api_error(f"coverage.yml invalid: {e}", 500)
-    health = cluster_vm_health()
+    health = cluster_vm_health(detail=True)
     if not health:  # 503 makes Prometheus keep its last good target list
         return api_error("Proxmox unreachable; guest state unknown", 503)
     return jsonify(probe_targets(cov, health))
