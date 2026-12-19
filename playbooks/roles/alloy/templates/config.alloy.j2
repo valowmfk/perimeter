@@ -79,6 +79,10 @@ loki.process "journal" {
   stage.match {
     selector = "{container=~\".+\"}"
     stage.static_labels { values = { level = "unknown" } }
+    // "[TAG] LEVEL:" lines (uptime-kuma); uppercase only so prose can't match. The level= regex below wins if both match.
+    stage.regex {
+      expression = "\\]\\s+(?P<lvl>TRACE|DEBUG|INFO|NOTICE|WARN|WARNING|ERROR|FATAL|CRIT)\\s*:"
+    }
     stage.regex {
       expression = "(?i)\"?\\blevel\"?\\s*[=:]\\s*\"?(?P<lvl>trace|debug|info|notice|warning|warn|error|err|fatal|panic|critical|crit)\\b"
     }
