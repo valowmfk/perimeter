@@ -5,7 +5,8 @@ GET /api/sd/hosts — Prometheus (in k3s) polls this for its scrape targets: one
 Alloy agent (:12345) per Perimeter-provisioned Linux VM that should be running.
 
 Source of truth is Terraform's linux_vm variables (provision adds a VM, destroy removes
-it), so a VM that is down still appears and alerts. Excluded: the k3s nodes (inventory
+it), so a VM that is down still appears and alerts, plus hosts adopted into monitoring
+(coverage.yml bucket=monitored, method=alloy) that Perimeter didn't create. Excluded: the k3s nodes (inventory
 group k8s_linux; they already run node-exporter) and the vThunder/VyOS appliances, which
 can't run Alloy. Bearer-token auth; read-only, no external calls.
 
@@ -61,6 +62,20 @@ def sd_targets() -> list:
         entries.append({
             "targets": [f"{fqdn}:{ALLOY_PORT}"],
             "labels": {k: str(v) for k, v in labels.items() if v not in ("", None)},
+        })
+    # Adopted hosts (not made by Perimeter): listed once coverage.yml marks them monitored,
+    # i.e. after Alloy is installed, so a host waiting for adoption never shows as down.
+    cov = load_coverage()
+    listed = {e["labels"]["vm"] for e in entries}
+    for vmid, g in sorted(cov["guests"].items()):
+        if vmid in cov["ignore"] or g["bucket"] != "monitored" or g["method"] != "alloy" or g["vm"] in listed:
+            continue
+        fqdn = f"{g['vm']}.{cfg.DNS_DOMAIN}"
+        labels = {"vm": g["vm"], "managed_by": "adopted", "vmid": str(vmid),
+                  "inventory_group": find_host_group(fqdn) or ""}
+        entries.append({
+            "targets": [f"{fqdn}:{ALLOY_PORT}"],
+            "labels": {k: v for k, v in labels.items() if v},
         })
     return entries
 
@@ -137,4 +152,7 @@ def api_sd_hosts():
         return api_error("service discovery token not configured", 503)
     if not _authorized(request):
         return api_error("unauthorized", 401)
-    return jsonify(sd_targets())
+    try:
+        return jsonify(sd_targets())
+    except (ValueError, TypeError, AttributeError, OSError) as e:  # bad coverage.yml: keep Prometheus on its last good list
+        return api_error(f"coverage.yml invalid: {e}", 500)

@@ -16,9 +16,13 @@ from config import cfg
 
 INVENTORY_YAML = cfg.INVENTORY_DIR / "inventory.yml"
 
-# Round-trip YAML preserves comments, key order, and formatting
-_yaml = YAML()
-_yaml.preserve_quotes = True
+
+def _new_yaml() -> YAML:
+    """Round-trip YAML (keeps comments, key order, formatting). A fresh one per call: a
+    ruamel instance isn't thread-safe, and the Flask server parses inventory concurrently."""
+    y = YAML()
+    y.preserve_quotes = True
+    return y
 
 # Staging groups where newly provisioned VMs land
 STAGING_GROUPS = ("staging_linux", "staging_vthunder", "staging_vyos")
@@ -47,7 +51,7 @@ PROMOTABLE_GROUPS = (
 def _read_inventory(path: Path = INVENTORY_YAML) -> Any:
     """Read inventory YAML with round-trip parser."""
     with open(path, "r", encoding="utf-8") as fh:
-        return _yaml.load(fh)
+        return _new_yaml().load(fh)
 
 
 def _atomic_write(path: Path, data: Any) -> None:
@@ -57,7 +61,7 @@ def _atomic_write(path: Path, data: Any) -> None:
     fd, tmp = tempfile.mkstemp(dir=str(parent), suffix=".tmp")
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as fh:
-            _yaml.dump(data, fh)
+            _new_yaml().dump(data, fh)
             fh.flush()
             os.fsync(fh.fileno())
         os.rename(tmp, str(path))
