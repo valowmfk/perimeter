@@ -182,30 +182,37 @@ def move_host(
     _locked_inventory_update(updater, path)
 
 
+# Parent/functional groups that aggregate children — hosts aren't defined here
+_AGGREGATE_GROUPS = {
+    "all", "production", "staging", "demo", "proxmox",
+    "all_linux", "all_vthunder", "all_docker", "all_dnf", "all_apt",
+    "game_servers",
+}
+
+
+def _leaf_hosts(path: Path):
+    """(group, hostname, hostvars) for every host defined in a leaf group."""
+    for group_name, group_data in _read_inventory(path).items():
+        if group_name in _AGGREGATE_GROUPS or not isinstance(group_data, dict):
+            continue
+        hosts = group_data.get("hosts")
+        if isinstance(hosts, dict):
+            for hostname, hostvars in hosts.items():
+                yield group_name, hostname, hostvars if isinstance(hostvars, dict) else {}
+
+
 def find_host_group(hostname: str, path: Path = INVENTORY_YAML) -> Optional[str]:
     """Find which leaf group a host belongs to.
 
     Skips parent/functional groups (all_linux, production, etc.) and returns
     the actual leaf group where the host is defined.
     """
-    # Parent/functional groups that aggregate children — hosts aren't defined here
-    AGGREGATE_GROUPS = {
-        "all", "production", "staging", "demo", "proxmox",
-        "all_linux", "all_vthunder", "all_docker", "all_dnf", "all_apt",
-        "game_servers",
-    }
-    data = _read_inventory(path)
-    for group_name, group_data in data.items():
-        if group_name in AGGREGATE_GROUPS:
-            continue
-        if not isinstance(group_data, dict):
-            continue
-        hosts = group_data.get("hosts")
-        if not isinstance(hosts, dict):
-            continue
-        if hostname in hosts:
-            return group_name
-    return None
+    return next((g for g, h, _ in _leaf_hosts(path) if h == hostname), None)
+
+
+def find_host_by_name(short: str, path: Path = INVENTORY_YAML) -> Optional[tuple]:
+    """(fqdn, group, hostvars) for the host whose first DNS label is `short`, else None."""
+    return next(((h, g, v) for g, h, v in _leaf_hosts(path) if h.split(".")[0] == short), None)
 
 
 def group_hosts(group: str, path: Path = INVENTORY_YAML) -> set:

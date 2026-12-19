@@ -22,7 +22,7 @@ from flask import Blueprint, jsonify, request
 
 from config import cfg
 from helpers.node_updates import K3S_GROUP
-from utils.inventory_yaml import find_host_group, group_hosts
+from utils.inventory_yaml import find_host_by_name, find_host_group, group_hosts
 from utils.tfvars_io import read_tfvars
 from .shared import api_error, cluster_vm_health
 
@@ -70,12 +70,15 @@ def sd_targets() -> list:
     for vmid, g in sorted(cov["guests"].items()):
         if vmid in cov["ignore"] or g["bucket"] != "monitored" or g["method"] != "alloy" or g["vm"] in listed:
             continue
-        fqdn = f"{g['vm']}.{cfg.DNS_DOMAIN}"
-        labels = {"vm": g["vm"], "managed_by": "adopted", "vmid": str(vmid),
-                  "inventory_group": find_host_group(fqdn) or ""}
+        # FQDN, group and os come from the inventory (adoption runs Ansible from it anyway);
+        # not in the inventory -> scrape by address.
+        fqdn, group, hostvars = find_host_by_name(g["vm"]) or (g["address"], "", {})
+        labels = {"vm": g["vm"], "os": hostvars.get("os_type", ""), "managed_by": "adopted",
+                  # shortcut: single-node Proxmox, so the node is PM_NODE; read it from Proxmox if a 2nd node appears
+                  "proxmox_node": cfg.PM_NODE, "vmid": str(vmid), "inventory_group": group}
         entries.append({
             "targets": [f"{fqdn}:{ALLOY_PORT}"],
-            "labels": {k: v for k, v in labels.items() if v},
+            "labels": {k: str(v) for k, v in labels.items() if v not in ("", None)},
         })
     return entries
 
