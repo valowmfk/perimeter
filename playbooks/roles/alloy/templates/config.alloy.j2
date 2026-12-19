@@ -74,6 +74,21 @@ loki.process "journal" {
   stage.drop {
     expression = ".*guest-ping called.*"
   }
+{% raw %}
+  // journald driver sets PRIORITY from the stream (stderr=3), so take container levels from the text
+  stage.match {
+    selector = "{container=~\".+\"}"
+    stage.static_labels { values = { level = "unknown" } }
+    stage.regex {
+      expression = "(?i)\"?\\blevel\"?\\s*[=:]\\s*\"?(?P<lvl>trace|debug|info|notice|warning|warn|error|err|fatal|panic|critical|crit)\\b"
+    }
+    stage.template {
+      source   = "lvl"
+      template = "{{ $v := ToLower .Value }}{{ if eq $v \"\" }}unknown{{ else if or (eq $v \"fatal\") (eq $v \"panic\") (eq $v \"critical\") (eq $v \"crit\") }}crit{{ else if eq $v \"warn\" }}warning{{ else if eq $v \"error\" }}err{{ else }}{{ $v }}{{ end }}"
+    }
+    stage.labels { values = { level = "lvl" } }
+  }
+{% endraw %}
 }
 
 loki.write "default" {
