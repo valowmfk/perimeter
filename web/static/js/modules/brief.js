@@ -1,6 +1,6 @@
 // Brief page — qbrain's read-only daily brief (/api/brief/*). Every number in a brief
 // comes from qbrain's collector; this page only renders it and can start a new run.
-import { escapeHtml, showToast } from '../utils/dom.js';
+import { appendLogLine, escapeHtml, showToast } from '../utils/dom.js';
 import { withBusy } from '../utils/busy.js';
 
 const SEV_ICON = { act_now: '🔴', today: '🟠', this_week: '🟡', fyi: '🔵' };
@@ -103,19 +103,31 @@ export function openBrief(el) {
 export function runBrief() {
     const done = withBusy('briefRunBtn');
     const before = _shown;
+    const t0 = Date.now();
     $('briefStatus').textContent = 'Running…';
+    appendLogLine('[BRIEF] Starting qbrain (collect, diff, one model call; ~40-60s)...');
     fetch('/api/brief/run', { method: 'POST' })
         .then(r => r.json().then(d => { if (!r.ok) throw new Error(d.error || `HTTP ${r.status}`); }))
         .then(() => {
             showToast('qbrain started (~40s)');
             let tries = 0;
+            const finish = (d) => {
+                clearInterval(poll); done(); loadBrief();
+                if (!d) { appendLogLine('[ERROR] [BRIEF] No new brief after 5 min; check: journalctl -u qbrain.service'); return; }
+                const b = d.brief || {};
+                if (!d.ok) { appendLogLine(`[ERROR] [BRIEF] qbrain run failed: ${d.error || 'unknown error'}`); return; }
+                appendLogLine(`[OK] [BRIEF] Done in ${Math.round((Date.now() - t0) / 1000)}s: ${b.status}, ${(b.attention || []).length} attention item(s)`);
+                // own line: the stream colours any line containing "error" red, and headlines often do
+                if (b.headline) appendLogLine(`[BRIEF] ${b.headline}`);
+            };
             const poll = setInterval(() => {
+                ++tries;
                 getJson('/api/brief/latest').then(d => {
-                    if (d.generated_at !== before || ++tries > 60) {  // 60 x 5s: give up after 5 min
-                        clearInterval(poll); done(); loadBrief();
-                    }
-                }).catch(() => { if (++tries > 60) { clearInterval(poll); done(); } });
+                    if (d.generated_at !== before) finish(d);
+                    else if (tries > 60) finish(null);  // 60 x 5s: give up after 5 min
+                    else if (tries % 3 === 0) appendLogLine(`[INFO] [BRIEF] still running (${Math.round((Date.now() - t0) / 1000)}s)...`);
+                }).catch(() => { if (tries > 60) finish(null); });
             }, 5000);
         })
-        .catch(e => { done(); showToast(`Run failed: ${e.message}`); loadBrief(); });
+        .catch(e => { done(); appendLogLine(`[ERROR] [BRIEF] Could not start qbrain: ${e.message}`); showToast(`Run failed: ${e.message}`); loadBrief(); });
 }
