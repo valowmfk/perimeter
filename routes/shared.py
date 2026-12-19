@@ -272,9 +272,10 @@ def get_vm_health(node: str, vmid: int):
         return {"status": "error", "qmpstatus": "unknown", "uptime": 0}
 
 
-def cluster_vm_health() -> dict:
+def cluster_vm_health(detail: bool = False) -> dict:
     """{vmid: health} for every VM in one /cluster/resources call ({} if Proxmox is unreachable).
-    Same shape as get_vm_health, minus qmpstatus (not in this endpoint; the UI reads only status)."""
+    Same shape as get_vm_health, minus qmpstatus (not in this endpoint; the UI reads only status).
+    detail=True adds name, type (qemu|lxc) and template (bool)."""
     headers = pm_headers()
     if not headers:
         return {}
@@ -282,8 +283,15 @@ def cluster_vm_health() -> dict:
         r = requests.get(f"{PM_API_URL}/cluster/resources?type=vm", headers=headers,
                          verify=False, timeout=5)
         r.raise_for_status()
-        return {int(item["vmid"]): {"status": item.get("status", "unknown"), "uptime": item.get("uptime", 0)}
-                for item in r.json().get("data", []) if "vmid" in item}
+        out = {}
+        for item in r.json().get("data", []):
+            if "vmid" not in item:
+                continue
+            h = {"status": item.get("status", "unknown"), "uptime": item.get("uptime", 0)}
+            if detail:
+                h.update(name=item.get("name", ""), type=item.get("type", ""), template=bool(item.get("template")))
+            out[int(item["vmid"])] = h
+        return out
     except Exception:
         return {}
 
