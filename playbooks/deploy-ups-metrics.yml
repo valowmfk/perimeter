@@ -1,0 +1,9 @@
+---
+# UPS metrics (read-only upsc -> ups.prom in Alloy's textfile dir) on hosts that have a NUT UPS.
+# Needs Alloy on the host first. Set ups_name per host if it isn't "cyberpower".
+#   ansible-playbook -i <state>/inventories/inventory.yml playbooks/deploy-ups-metrics.yml
+- name: Deploy UPS metrics
+  hosts: hypervisors
+  become: true
+  roles:
+    - ups_metrics

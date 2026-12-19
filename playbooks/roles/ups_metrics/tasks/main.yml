@@ -1,0 +1,51 @@
+---
+- name: Textfile dir from Alloy exists
+  ansible.builtin.stat:
+    path: "{{ ups_textfile_dir }}"
+  register: ups_dir
+
+- name: Alloy must be installed first
+  ansible.builtin.assert:
+    that: ups_dir.stat.isdir | default(false)
+    fail_msg: "{{ ups_textfile_dir }} missing — run playbooks/deploy-alloy.yml on this host first."
+
+- name: upsc answers for {{ ups_name }}@localhost
+  ansible.builtin.command: upsc {{ ups_name }}@localhost ups.status
+  changed_when: false
+
+- name: Script dir
+  ansible.builtin.file:
+    path: "{{ ups_script_dir }}"
+    state: directory
+    mode: "0755"
+
+- name: Collector script
+  ansible.builtin.copy:
+    src: ups-metrics.sh
+    dest: "{{ ups_script_dir }}/ups-metrics.sh"
+    mode: "0755"
+
+- name: Units
+  ansible.builtin.template:
+    src: "{{ item.src }}"
+    dest: /etc/systemd/system/{{ item.dest }}
+    mode: "0644"
+  loop:
+    - { src: ups-metrics.service.j2, dest: ups-metrics.service }
+    - { src: "{{ role_path }}/files/ups-metrics.timer", dest: ups-metrics.timer }
+  register: ups_units
+
+- name: Timer
+  ansible.builtin.systemd:
+    name: ups-metrics.timer
+    enabled: true
+    state: started
+    daemon_reload: "{{ ups_units.changed }}"
+
+- name: Run once now
+  ansible.builtin.command: systemctl start ups-metrics.service
+  changed_when: false
+
+- name: ups.prom written
+  ansible.builtin.command: grep -q '^ups_up 1$' {{ ups_textfile_dir }}/ups.prom
+  changed_when: false

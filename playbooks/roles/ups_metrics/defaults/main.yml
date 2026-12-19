@@ -1,0 +1,6 @@
+---
+# UPS metrics for Prometheus (read-only: `upsc` only, never upscmd/upsrw), written as ups.prom
+# into the textfile dir Alloy already reads (same as host_updates).
+ups_name: cyberpower                  # NUT UPS name; polled as <ups_name>@localhost
+ups_textfile_dir: /var/lib/alloy/textfile
+ups_script_dir: /usr/local/libexec/ups-metrics

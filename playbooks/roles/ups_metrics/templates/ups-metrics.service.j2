@@ -1,0 +1,10 @@
+# Managed by Perimeter (Ansible role "ups_metrics")
+[Unit]
+Description=UPS metrics for Prometheus (read-only upsc)
+After=nut-server.service
+
+[Service]
+Type=oneshot
+ExecStart={{ ups_script_dir }}/ups-metrics.sh {{ ups_name }}@localhost {{ ups_textfile_dir }}
+Nice=10
+TimeoutStartSec=20
