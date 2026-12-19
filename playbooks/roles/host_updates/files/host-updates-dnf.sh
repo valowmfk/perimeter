@@ -8,12 +8,29 @@ export LC_ALL=C
 dir="${1:?textfile dir required}"
 out="$dir/host_updates.prom"
 tmp="$(mktemp "$dir/.host_updates.prom.XXXXXX")" || exit 1
-trap 'rm -f "$tmp"' EXIT
+trap 'rm -f "$tmp" "$tmp.sec"' EXIT
 now="$(date +%s)"
 ok=1
 
 # Keep the last successful check time across failures (read from the previous file).
 last_success="$(awk '$1=="host_updates_last_success_timestamp_seconds"{print $2}' "$out" 2>/dev/null)"
+
+# First-seen tracking for pending security packages (host-local state, so the "how long has a
+# security update been waiting" question doesn't depend on Prometheus retention or on unrelated
+# package upgrades). Only updated on a successful check.
+state_dir="${STATE_DIR:-/var/lib/host-updates}"
+state="$state_dir/security-first-seen"
+oldest_seen=""
+update_first_seen() {   # $1 = file with one pending security package per line
+  mkdir -p "$state_dir" || return 1
+  local new; new="$(mktemp "$state_dir/.first-seen.XXXXXX")" || return 1
+  touch "$state"
+  sort -u "$1" | awk -v now="$now" -v st="$state" '
+    BEGIN { while ((getline l < st) > 0) { split(l, a, " "); seen[a[1]] = a[2] } }
+    $1 != "" { print $1, (($1 in seen) ? seen[$1] : now) }' > "$new" || { rm -f "$new"; return 1; }
+  mv -f "$new" "$state"
+  oldest_seen="$(awk 'NR == 1 || $2 < m { m = $2 } END { if (NR) print m }' "$state")"
+}
 
 # Fresh metadata (cheap when unchanged: only repomd.xml is re-fetched).
 dnf -q makecache --refresh >/dev/null 2>&1 || ok=0
@@ -53,7 +70,7 @@ last_applied_ts=""
 
   if [[ $ok -eq 1 ]]; then
     # Each pending package is counted once, under its most urgent advisory type.
-    printf '%s\n' "$adv" | awk -v pend="$pending" '
+    printf '%s\n' "$adv" | awk -v pend="$pending" -v secfile="$tmp.sec" '
       function nameof(nevra,   n) {            # name-ver-rel.arch -> name.arch
         n = nevra; arch = n; sub(/.*\./, "", arch); sub(/\.[^.]+$/, "", n)
         sub(/-[^-]+-[^-]+$/, "", n); return n "." arch }
@@ -71,7 +88,8 @@ last_applied_ts=""
         if ((n in pkg) && rank[cls] > rank[pkg[n]]) pkg[n] = cls
       }
       END {
-        for (n in pkg) cnt[pkg[n]]++
+        printf "" > secfile
+        for (n in pkg) { cnt[pkg[n]]++; if (pkg[n] == "security") print n > secfile }
         print "# HELP host_updates_pending Pending package updates, each counted under its most urgent advisory type."
         print "# TYPE host_updates_pending gauge"
         split("security bugfix enhancement other", cl, " ")
@@ -80,6 +98,12 @@ last_applied_ts=""
         print "# TYPE host_updates_security_pending gauge"
         for (i = 1; i <= 5; i++) printf "host_updates_security_pending{severity=\"%s\"} %d\n", sv[i], sev[sv[i]]
       }'
+    update_first_seen "$tmp.sec" || true
+    if [[ -n "$oldest_seen" ]]; then
+      echo "# HELP host_updates_security_oldest_seen_timestamp_seconds When this host first saw its oldest still-pending security update."
+      echo "# TYPE host_updates_security_oldest_seen_timestamp_seconds gauge"
+      echo "host_updates_security_oldest_seen_timestamp_seconds $oldest_seen"
+    fi
     echo "# HELP host_updates_cves_pending Distinct CVEs fixed by pending security updates."
     echo "# TYPE host_updates_cves_pending gauge"
     echo "host_updates_cves_pending $cves"
@@ -97,5 +121,6 @@ last_applied_ts=""
 } > "$tmp"
 
 chmod 0644 "$tmp" && mv -f "$tmp" "$out"
+rm -f "$tmp.sec"
 trap - EXIT
 [[ $ok -eq 1 ]]

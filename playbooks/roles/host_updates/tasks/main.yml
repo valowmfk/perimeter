@@ -28,6 +28,14 @@
     fail_msg: "{{ host_updates_textfile_dir }} missing — run playbooks/deploy-alloy.yml on this host first."
     quiet: true
 
+- name: State dir (first-seen times of pending security updates)
+  ansible.builtin.file:
+    path: /var/lib/host-updates
+    state: directory
+    owner: root
+    group: root
+    mode: "0700"
+
 - name: Script directory
   ansible.builtin.file:
     path: "{{ host_updates_script_dir }}"
