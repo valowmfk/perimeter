@@ -37,6 +37,7 @@ import { loadUpdatesOverview, checkNodes, refreshArgocd,
          renovateOverrideStart, renovateOverrideConfirm,
          createSchedule, toggleSchedule, deleteSchedule, onSchedFreqChange } from './modules/updates.js';
 import { refreshHeartbeat } from './modules/alerts.js';
+import { loadBrief, openBrief, runBrief } from './modules/brief.js';
 
 /* ============================
    Rail View Switching System
@@ -54,6 +55,7 @@ const DRAWERS = [
     { id: 'ipamDrawer',                  action: 'toggle-ipam',         label: 'IPAM',             group: 'Config' },
     { id: 'vipManagerDrawer',            action: 'toggle-vip-manager',  label: 'vThunder',         group: 'Appliances' },
     { id: 'updatesDrawer',               action: 'toggle-updates',      label: 'Updates',          group: 'Operations' },
+    { id: 'briefDrawer',                 action: 'toggle-brief',        label: 'Brief',            group: 'Operations' },
     { id: 'assetsDrawer',                action: 'toggle-assets',       label: 'Active Assets',    group: 'Operations' },
 ];
 
@@ -211,6 +213,11 @@ const ACTION_HANDLERS = {
     'toggle-ipam':           () => { switchView('ipamDrawer'); tryLoadIpam(); },
     'toggle-vip-manager':    () => switchView('vipManagerDrawer'),
     'toggle-updates':        () => { switchView('updatesDrawer'); loadUpdatesOverview(); },
+    'toggle-brief':          () => { switchView('briefDrawer'); loadBrief(); },
+    // Brief page actions (qbrain, read-only; run-now starts the oneshot)
+    'brief-run':             runBrief,
+    'brief-latest':          loadBrief,
+    'brief-open':            (el) => openBrief(el),
 
     // Updates page actions (read-only observe)
     'check-nodes':           checkNodes,

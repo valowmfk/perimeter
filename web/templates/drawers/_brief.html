@@ -1,0 +1,56 @@
+                    <!-- BRIEF DRAWER (qbrain daily brief, read-only) -->
+                    <button type="button"
+                            class="q-telemetry-toggle"
+                            data-action="toggle-brief"
+                            aria-expanded="false"
+                            aria-controls="briefDrawer">
+                        <span class="q-drawer-label"><svg class="q-drawer-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="13" y2="17"/></svg> Brief</span>
+                        <span id="briefStatus" class="q-mission-timer">Ready</span>
+                    </button>
+
+                    <div id="briefDrawer" class="q-telemetry-drawer q-provision-drawer">
+                        <div class="panel-header">
+                          <svg class="ph-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="13" y2="17"/></svg>
+                          Brief
+                        </div>
+                        <div class="panel-body">
+                        <div class="q-provision-content">
+
+                            <div class="q-panel">
+                                <div class="brief-head">
+                                    <span id="briefDot" class="status-dot idle" aria-hidden="true"></span>
+                                    <h2 id="briefHeadline">Loading…</h2>
+                                </div>
+                                <div class="q-field-row">
+                                    <div id="briefMeta" class="q-summary-line" aria-live="polite"></div>
+                                    <button type="button" class="q-mini-btn" data-action="brief-latest" id="briefLatestBtn" hidden>Latest</button>
+                                    <button type="button" class="q-mini-btn" data-action="brief-run" id="briefRunBtn" title="Run qbrain now (~40s)">Run now</button>
+                                </div>
+                                <div id="briefError" class="brief-error" hidden></div>
+                            </div>
+
+                            <div id="briefAttention"></div>
+
+                            <div class="q-panel" id="briefSections">
+                                <h2>Since last brief</h2>
+                                <div class="q-divider"></div>
+                                <ul id="briefChanges" class="brief-list"></ul>
+                                <p id="briefAllClear" class="brief-allclear"></p>
+                                <h2>Can't see</h2>
+                                <div class="q-divider"></div>
+                                <ul id="briefBlind" class="brief-list"></ul>
+                                <div id="briefFooter" class="q-summary-line"></div>
+                            </div>
+
+                            <div class="q-panel">
+                                <h2>History</h2>
+                                <div class="q-divider"></div>
+                                <table class="q-table">
+                                    <thead><tr><th>Generated</th><th>Status</th><th>Items</th><th>Headline</th></tr></thead>
+                                    <tbody id="briefHistory"></tbody>
+                                </table>
+                            </div>
+
+                        </div>
+                        </div>
+                    </div>

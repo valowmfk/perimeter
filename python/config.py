@@ -156,6 +156,8 @@ class Config:
         # Updates cockpit (node OS/k3s drift + ArgoCD pod drift). Opt-in: off
         # until ArgoCD creds are in place and the operator enables it.
         "updates": os.getenv("PERIMETER_FEATURE_UPDATES", "0") == "1",
+        # Brief page for qbrain (the read-only daily brief); off unless qbrain is installed.
+        "brief": os.getenv("PERIMETER_FEATURE_BRIEF", "0") == "1",
     })
 
     # ── DNS Domain ────────────────────────────────────────────────
@@ -204,6 +206,11 @@ class Config:
     DISCORD_WEBHOOK_URL: str = field(
         default_factory=lambda: os.getenv("PERIMETER_DISCORD_WEBHOOK_URL", "")
     )
+    # qbrain's state dir (read-only to Perimeter) and the URL Discord messages link back to.
+    QBRAIN_DIR: Path = field(
+        default_factory=lambda: Path(os.getenv("PERIMETER_QBRAIN_DIR", "/var/lib/qbrain"))
+    )
+    BASE_URL: str = field(default_factory=lambda: os.getenv("PERIMETER_BASE_URL", "").rstrip("/"))
 
     # ── Certificates ────────────────────────────────────────────
     CERTBOT_EMAIL: str = field(

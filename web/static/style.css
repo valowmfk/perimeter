@@ -2434,3 +2434,24 @@ code {
     background: var(--green);
     box-shadow: 0 0 6px var(--green);
 }
+
+/* ── Brief page (qbrain) ─────────────────────────────────────── */
+.brief-head { display: flex; align-items: center; gap: 10px; }
+.brief-head h2 { margin: 0; }
+.brief-error { color: var(--red); font-family: var(--font-mono); font-size: 12px; margin-top: 8px; white-space: pre-wrap; }
+.brief-stale { color: var(--amber); }
+.brief-card { border-left: 3px solid var(--border); }
+.brief-card.brief-act_now { border-left-color: var(--red); }
+.brief-card.brief-today { border-left-color: #fb923c; }
+.brief-card.brief-this_week { border-left-color: var(--amber); }
+.brief-card.brief-fyi { border-left-color: #60a5fa; }
+.brief-card-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 6px; }
+.brief-subject { font-family: var(--font-mono); font-size: 11px; color: var(--text-secondary); }
+.brief-card p { margin: 4px 0; line-height: 1.5; }
+.brief-k { font-family: var(--font-mono); font-size: 10px; text-transform: uppercase; color: var(--text-muted); margin-right: 4px; }
+.brief-list { margin: 6px 0 12px; padding-left: 18px; line-height: 1.5; }
+.brief-none { color: var(--text-muted); list-style: none; margin-left: -18px; }
+.brief-allclear { margin: 0 0 12px; }
+.brief-row { cursor: pointer; }
+.brief-row:hover td, .brief-row:focus td { background: var(--bg-hover, rgba(148,163,184,0.06)); }
+#briefDrawer [hidden] { display: none !important; }

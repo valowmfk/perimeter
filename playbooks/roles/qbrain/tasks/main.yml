@@ -1,0 +1,129 @@
+---
+- name: Check inputs
+  ansible.builtin.assert:
+    that:
+      - qbrain_bundle_dir | length > 0
+      - qbrain_anthropic_key is match('^sk-ant-\\S+$')
+      - qbrain_grafana_token is match('^glsa_\\S+$')
+    fail_msg: "Need -e qbrain_bundle_dir=<dir> and QBRAIN_ANTHROPIC_API_KEY / QBRAIN_GRAFANA_TOKEN in Perimeter's secrets"
+  no_log: true
+
+- name: Group qbrain
+  ansible.builtin.group:
+    name: qbrain
+    system: true
+
+- name: User qbrain (no shell, no sudo)
+  ansible.builtin.user:
+    name: qbrain
+    group: qbrain
+    system: true
+    shell: /sbin/nologin
+    home: /var/lib/qbrain
+    create_home: false
+
+- name: State dir
+  ansible.builtin.file:
+    path: /var/lib/qbrain
+    state: directory
+    owner: qbrain
+    group: qbrain
+    mode: "0750"
+
+- name: Perimeter's service user may read the state dir
+  ansible.builtin.user:
+    name: "{{ qbrain_ui_user }}"
+    groups: qbrain
+    append: true
+
+- name: Code and config dirs
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: directory
+    owner: root
+    group: "{{ item.group }}"
+    mode: "{{ item.mode }}"
+  loop:
+    - { path: /opt/qbrain, group: root, mode: "0755" }
+    - { path: /opt/qbrain/eval, group: root, mode: "0755" }
+    - { path: /etc/qbrain, group: qbrain, mode: "0750" }
+
+- name: Code
+  ansible.builtin.copy:
+    src: "{{ qbrain_bundle_dir }}/{{ item }}"
+    dest: /opt/qbrain/{{ item }}
+    owner: root
+    group: root
+    mode: "0644"
+  loop: "{{ qbrain_code_files }}"
+
+- name: Eval cases (host only, for prompt regression checks)
+  ansible.builtin.copy:
+    src: "{{ qbrain_bundle_dir }}/eval/"
+    dest: /opt/qbrain/eval/
+    owner: root
+    group: root
+    mode: "0644"
+    directory_mode: "0755"
+
+- name: Python venv with the pinned SDK
+  ansible.builtin.pip:
+    name: anthropic=={{ qbrain_anthropic_version }}
+    virtualenv: /opt/qbrain/venv
+    virtualenv_command: "{{ qbrain_python }} -m venv"
+
+- name: Standing context (Matt edits this on the host; never overwritten)
+  ansible.builtin.copy:
+    src: "{{ qbrain_bundle_dir }}/qbrain_context.md"
+    dest: /etc/qbrain/context.md
+    owner: root
+    group: qbrain
+    mode: "0644"
+    force: false
+
+- name: Grafana token (Viewer)
+  ansible.builtin.copy:
+    content: "{{ qbrain_grafana_token }}\n"
+    dest: /etc/qbrain/grafana-token
+    owner: root
+    group: qbrain
+    mode: "0440"
+  no_log: true
+
+- name: API key (read by systemd only)
+  ansible.builtin.copy:
+    content: "ANTHROPIC_API_KEY={{ qbrain_anthropic_key }}\n"
+    dest: /etc/qbrain/env
+    owner: root
+    group: root
+    mode: "0600"
+  no_log: true
+
+- name: Units
+  ansible.builtin.template:
+    src: "{{ item.src }}"
+    dest: /etc/systemd/system/{{ item.dest }}
+    owner: root
+    group: root
+    mode: "0644"
+  loop:
+    - { src: qbrain.service.j2, dest: qbrain.service }
+    - { src: "{{ role_path }}/files/qbrain.timer", dest: qbrain.timer }
+  notify: Reload systemd
+
+- name: Run-now rule for Perimeter (start qbrain.service only)
+  ansible.builtin.template:
+    src: 50-qbrain.rules.j2
+    dest: /etc/polkit-1/rules.d/50-qbrain.rules
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Flush handlers
+  ansible.builtin.meta: flush_handlers
+
+- name: Timer
+  ansible.builtin.systemd:
+    name: qbrain.timer
+    enabled: true
+    state: started

@@ -1,0 +1,10 @@
+---
+# qbrain: the read-only daily brief (collect -> diff -> one Claude API call -> store).
+# The code comes from a bundle on the controller, never from this repo: it names a
+# licensed vendor product, so it is not committed (same for context.md and eval/).
+qbrain_bundle_dir: ""             # required: the extracted bundle's qbrain/ dir
+qbrain_python: /usr/bin/python3.12  # needs 3.10+
+qbrain_anthropic_version: "2.23.0"
+qbrain_grafana_url: https://grafana.home.klouda.co
+qbrain_ui_user: mklouda           # Perimeter's service user: reads /var/lib/qbrain, may start the unit
+qbrain_code_files: [qbrain_collect.py, qbrain_diff.py, qbrain_write.py, qbrain_run.py]

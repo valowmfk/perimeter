@@ -1,0 +1,16 @@
+---
+# Install qbrain (the read-only daily brief) on the Perimeter host. Its code comes from
+# Q's bundle, which is never committed:
+#   ansible-playbook -i localhost, -c local playbooks/deploy-qbrain.yml -e qbrain_bundle_dir=/path/to/qbrain
+# Needs QBRAIN_ANTHROPIC_API_KEY and QBRAIN_GRAFANA_TOKEN in Perimeter's SOPS secrets.
+# Re-run to rotate either secret. Then set PERIMETER_FEATURE_BRIEF=1 for the Brief page.
+
+- name: Deploy qbrain
+  hosts: all
+  become: true
+  vars:
+    perimeter_root: "{{ lookup('env', 'PERIMETER_ROOT') | default('/opt/perimeter', true) }}"
+    qbrain_anthropic_key: "{{ lookup('pipe', perimeter_root ~ '/scripts/get-secret.sh QBRAIN_ANTHROPIC_API_KEY') }}"
+    qbrain_grafana_token: "{{ lookup('pipe', perimeter_root ~ '/scripts/get-secret.sh QBRAIN_GRAFANA_TOKEN') }}"
+  roles:
+    - qbrain
