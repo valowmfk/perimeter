@@ -80,6 +80,17 @@ def sd_targets() -> list:
             "targets": [f"{fqdn}:{ALLOY_PORT}"],
             "labels": {k: str(v) for k, v in labels.items() if v not in ("", None)},
         })
+    # Static hosts (outside Proxmox) with Alloy: same entry, minus vmid/proxmox_node.
+    for h in cov["static"]:
+        if h.get("bucket") != "monitored" or h["method"] != "alloy" or h["name"] in listed:
+            continue
+        fqdn, group, hostvars = find_host_by_name(h["name"]) or (h["address"], "", {})
+        labels = {"vm": h["name"], "os": hostvars.get("os_type", ""), "managed_by": "adopted",
+                  "inventory_group": group}
+        entries.append({
+            "targets": [f"{fqdn}:{ALLOY_PORT}"],
+            "labels": {k: str(v) for k, v in labels.items() if v not in ("", None)},
+        })
     return entries
 
 

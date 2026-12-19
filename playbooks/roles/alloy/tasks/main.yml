@@ -46,10 +46,18 @@
     mode: "0755"
   when: ansible_facts['os_family'] == "Debian"
 
+# curl, not get_url/uri: ansible-core 2.14's HTTP code breaks on target Python >= 3.12
+# (Debian 13's 3.13: "unexpected keyword argument 'cert_file'").
+# shortcut: curl instead of the modules, revert once the controller runs ansible-core >= 2.16
 - name: Grafana apt key
-  ansible.builtin.get_url:
-    url: https://apt.grafana.com/gpg.key
-    dest: /etc/apt/keyrings/grafana.asc
+  ansible.builtin.command:
+    cmd: curl -fsSL --retry 3 -o /etc/apt/keyrings/grafana.asc https://apt.grafana.com/gpg.key
+    creates: /etc/apt/keyrings/grafana.asc
+  when: ansible_facts['os_family'] == "Debian"
+
+- name: Grafana apt key mode
+  ansible.builtin.file:
+    path: /etc/apt/keyrings/grafana.asc
     mode: "0644"
   when: ansible_facts['os_family'] == "Debian"
 
@@ -156,12 +164,11 @@
     state: started
 
 - name: Alloy answers on :{{ alloy_listen_port }}
-  ansible.builtin.uri:
-    url: "http://127.0.0.1:{{ alloy_listen_port }}/-/ready"
+  ansible.builtin.command: curl -fsS -o /dev/null http://127.0.0.1:{{ alloy_listen_port }}/-/ready
   register: alloy_ready
   retries: 10
   delay: 3
-  until: alloy_ready.status == 200
+  until: alloy_ready.rc == 0
   changed_when: false
 
 # SELinux (Rocky runs enforcing): fail if the alloy daemon itself was denied anything

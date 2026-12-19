@@ -4,7 +4,8 @@
 # Same metric contract as host-updates-dnf.sh, except:
 #   - classes are only security|other (apt has no bugfix/enhancement typing; those are 0),
 #   - host_updates_security_pending counts security PACKAGES under severity="unknown",
-#   - host_updates_cves_pending is not emitted (no CVE data without a USN database).
+#   - host_updates_cves_pending is not emitted (no CVE data without a USN database),
+#   - reboot: /var/run/reboot-required (Ubuntu), else newest /boot/vmlinuz-* != running kernel.
 # Usage: host-updates-apt.sh <textfile-dir>
 set -uo pipefail
 export LC_ALL=C
@@ -45,6 +46,13 @@ apt-get update -qq -o DPkg::Lock::Timeout=600 -o Acquire::Retries=3 >/dev/null 2
 sim="$(apt-get -s -o Debug::NoLocking=1 dist-upgrade 2>/dev/null)" || ok=0
 
 reboot=0; [[ -e "$reboot_file" ]] && reboot=1
+# Debian/PVE/PBS never write $reboot_file: compare the newest installed kernel with the running
+# one (full version string; PVE kernels end in -pve). No /boot/vmlinuz-* (e.g. Jetson's
+# /boot/Image) means no kernel check.
+if [[ $reboot -eq 0 ]]; then
+  newest="$(ls ${BOOT_GLOB:-/boot/vmlinuz-*} 2>/dev/null | sed 's|.*/vmlinuz-||' | sort -V | tail -1)"
+  [[ -n "$newest" && "$newest" != "$(uname -r)" ]] && reboot=1
+fi
 
 # Last history entry that upgraded packages (apt, unattended-upgrades, Ansible: all log here).
 last_applied="$(zcat -f $history_glob 2>/dev/null | awk '

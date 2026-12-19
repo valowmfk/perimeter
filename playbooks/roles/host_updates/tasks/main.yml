@@ -82,6 +82,29 @@
 - name: Run the collector once
   ansible.builtin.command: systemctl start host-updates.service
   changed_when: false
+  failed_when: false
+  register: host_updates_run
+
+# A failed check usually means a package source is broken. On Proxmox VE/PBS without a
+# subscription that's the enterprise repo (401). Name it instead of a bare "job failed";
+# switching repos is the owner's call, so the role never does it.
+- name: Show the failing package sources
+  ansible.builtin.command: apt-get update -o DPkg::Lock::Timeout=600
+  register: host_updates_apt
+  changed_when: false
+  failed_when: false
+  when: host_updates_run.rc != 0 and ansible_facts['os_family'] == "Debian"
+
+- name: Update check must succeed
+  ansible.builtin.fail:
+    msg: >-
+      host-updates check failed (check_success=0).
+      {% if host_updates_apt.stdout_lines is defined %}apt sources failing:
+      {{ (host_updates_apt.stdout_lines + host_updates_apt.stderr_lines) | select('search', '^(Err|E:|W:)') | list }}.
+      {% if (host_updates_apt.stdout ~ host_updates_apt.stderr) is search('enterprise\\.proxmox\\.com') %}This is the
+      Proxmox enterprise repo without a subscription; switching to the no-subscription repo is Matt's call.{% endif %}
+      {% else %}See: journalctl -u host-updates.service{% endif %}
+  when: host_updates_run.rc != 0
 
 - name: Metrics file written
   ansible.builtin.stat:
