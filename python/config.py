@@ -88,6 +88,7 @@ class Config:
     PLAYBOOK_DIR: Path = field(init=False)
     PLAYBOOK_TEMPLATE_DIR: Path = field(init=False)
     INVENTORY_DIR: Path = field(init=False)
+    COVERAGE_FILE: Path = field(init=False)
     TERRAFORM_DIR: Path = field(init=False)
     CERTIFICATE_DIR: Path = field(init=False)
     WEB_DIR: Path = field(init=False)
@@ -278,6 +279,8 @@ class Config:
         # single-tree layout); installs set PERIMETER_STATE_DIR=/var/lib/perimeter.
         self.STATE_DIR = Path(os.getenv("PERIMETER_STATE_DIR") or self.ROOT_DIR)
         self.INVENTORY_DIR = self.STATE_DIR / "inventories"
+        # Monitoring coverage decisions (bucket/method per guest + static hosts): /api/sd/probes
+        self.COVERAGE_FILE = self.STATE_DIR / "coverage.yml"
         self.CERTIFICATE_DIR = self.STATE_DIR / "certificates"
         self.DB_PATH = self.STATE_DIR / "state" / "updates.db"
         self.RUN_LOG_DIR = self.STATE_DIR / "state" / "run_logs"

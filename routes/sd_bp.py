@@ -8,6 +8,11 @@ Source of truth is Terraform's linux_vm variables (provision adds a VM, destroy 
 it), so a VM that is down still appears and alerts. Excluded: the k3s nodes (inventory
 group k8s_linux; they already run node-exporter) and the vThunder/VyOS appliances, which
 can't run Alloy. Bearer-token auth; read-only, no external calls.
+
+GET /api/sd/probes — blackbox targets (same token). Built from STATE_DIR/coverage.yml, the
+single source of truth for coverage decisions, plus live guest state from Proxmox: ICMP for
+running guests whose bucket is monitored or adopt, plus every static host; DNS for the
+hosts listed under dns. Excluded/unknown guests and stopped guests get no probes.
 """
 
 import hmac
@@ -18,7 +23,7 @@ from config import cfg
 from helpers.node_updates import K3S_GROUP
 from utils.inventory_yaml import find_host_group, group_hosts
 from utils.tfvars_io import read_tfvars
-from .shared import api_error
+from .shared import api_error, cluster_vm_health
 
 sd_bp = Blueprint("sd", __name__)
 
@@ -58,6 +63,72 @@ def sd_targets() -> list:
             "labels": {k: str(v) for k, v in labels.items() if v not in ("", None)},
         })
     return entries
+
+
+BUCKETS = {"monitored", "adopt", "excluded", "unknown"}
+METHODS = {"alloy", "node-exporter", "snmp", "probe", "none"}
+PROBED = {"monitored", "adopt"}
+
+
+def load_coverage(path=None) -> dict:
+    """Parse + validate coverage.yml; raises ValueError on a bad decision so a typo can't
+    silently drop probes. Missing file = no decisions yet."""
+    from ruamel.yaml import YAML
+    try:
+        with open(path or cfg.COVERAGE_FILE) as f:
+            doc = YAML(typ="safe").load(f) or {}
+    except FileNotFoundError:
+        return {"guests": {}, "static": [], "dns": [], "ignore": set()}
+    guests = {int(k): dict(v) for k, v in (doc.get("guests") or {}).items()}
+    for vmid, g in guests.items():
+        if g.get("bucket") not in BUCKETS or g.get("method", "none") not in METHODS:
+            raise ValueError(f"coverage.yml guest {vmid}: bad bucket/method {g}")
+        if g["bucket"] in PROBED and not (g.get("vm") and g.get("address")):
+            raise ValueError(f"coverage.yml guest {vmid}: {g['bucket']} needs vm and address")
+    static = [dict(h) for h in doc.get("static") or []]
+    for h in static:
+        if not (h.get("name") and h.get("address")) or h.get("method") not in METHODS:
+            raise ValueError(f"coverage.yml static host: needs name, address and a valid method: {h}")
+    names = {g["vm"] for g in guests.values() if g.get("vm")} | {h["name"] for h in static}
+    dns = list(doc.get("dns") or [])
+    if not set(dns) <= names:
+        raise ValueError(f"coverage.yml dns: unknown hosts {sorted(set(dns) - names)}")
+    return {"guests": guests, "static": static, "dns": dns, "ignore": {int(i) for i in doc.get("ignore") or []}}
+
+
+def probe_targets(cov: dict, health: dict) -> list:
+    """http_sd entries; `health` is {vmid: {"status": ...}} from Proxmox."""
+    hosts = []  # (name, address, labels)
+    for vmid, g in sorted(cov["guests"].items()):
+        state = (health.get(vmid) or {}).get("status")
+        if vmid in cov["ignore"] or g["bucket"] not in PROBED or state != "running":
+            continue
+        hosts.append((g["vm"], g["address"], {"kind": g.get("kind", "vm"), "method": g["method"],
+                                              "bucket": g["bucket"], "state": state, "vmid": str(vmid)}))
+    for h in cov["static"]:
+        hosts.append((h["name"], h["address"], {"kind": h.get("kind", ""), "method": h["method"],
+                                                "bucket": h.get("bucket", "unknown")}))
+    entries = []
+    for name, addr, labels in hosts:
+        for probe in ["icmp"] + (["dns"] if name in cov["dns"] else []):
+            entries.append({"targets": [addr], "labels": {"vm": name, **labels, "probe": probe}})
+    return entries
+
+
+@sd_bp.route("/api/sd/probes")
+def api_sd_probes():
+    if not cfg.SD_TOKEN:
+        return api_error("service discovery token not configured", 503)
+    if not _authorized(request):
+        return api_error("unauthorized", 401)
+    try:
+        cov = load_coverage()
+    except (ValueError, TypeError, AttributeError, OSError) as e:
+        return api_error(f"coverage.yml invalid: {e}", 500)
+    health = cluster_vm_health()
+    if not health:  # 503 makes Prometheus keep its last good target list
+        return api_error("Proxmox unreachable; guest state unknown", 503)
+    return jsonify(probe_targets(cov, health))
 
 
 @sd_bp.route("/api/sd/hosts")
