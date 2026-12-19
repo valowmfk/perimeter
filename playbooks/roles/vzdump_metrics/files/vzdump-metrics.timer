@@ -1,0 +1,10 @@
+# Managed by Perimeter (Ansible role "vzdump_metrics")
+[Unit]
+Description=vzdump backup metrics hourly
+
+[Timer]
+OnBootSec=5min
+OnUnitActiveSec=1h
+
+[Install]
+WantedBy=timers.target

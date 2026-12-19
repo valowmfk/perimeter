@@ -1,0 +1,10 @@
+# Managed by Perimeter (Ansible role "vzdump_metrics")
+[Unit]
+Description=vzdump backup metrics for Prometheus (read-only)
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 {{ vzdump_script_dir }}/vzdump-metrics.py {{ vzdump_storage }} {{ vzdump_textfile_dir }} {{ vzdump_ignore_ids | join(" ") }}
+Nice=10
+IOSchedulingClass=idle
+TimeoutStartSec=5min

@@ -1,0 +1,7 @@
+---
+# vzdump (file-based Proxmox backup) metrics for Prometheus. Read-only: resolves the storage path with
+# `pvesh get /storage/<name>` and lists <path>/dump; writes vzdump.prom into Alloy's textfile dir.
+vzdump_storage: Synology
+vzdump_textfile_dir: /var/lib/alloy/textfile
+vzdump_script_dir: /usr/local/libexec/vzdump-metrics
+vzdump_ignore_ids: []             # vmids never to report; set in inventory

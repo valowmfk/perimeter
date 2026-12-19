@@ -1,0 +1,8 @@
+---
+# PBS backup metrics (read-only) -> pbs.prom in Alloy's textfile dir. Needs Alloy on the host first.
+#   ansible-playbook -i <state>/inventories/inventory.yml playbooks/deploy-pbs-metrics.yml
+- name: Deploy PBS backup metrics
+  hosts: backup
+  become: true
+  roles:
+    - pbs_metrics

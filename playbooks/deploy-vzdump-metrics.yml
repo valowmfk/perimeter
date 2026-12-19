@@ -1,0 +1,9 @@
+---
+# vzdump (file-based backup) metrics, read-only -> vzdump.prom in Alloy's textfile dir. Needs Alloy first.
+# Storage defaults to "Synology"; override with -e vzdump_storage=<name>.
+#   ansible-playbook -i <state>/inventories/inventory.yml playbooks/deploy-vzdump-metrics.yml
+- name: Deploy vzdump backup metrics
+  hosts: hypervisors
+  become: true
+  roles:
+    - vzdump_metrics

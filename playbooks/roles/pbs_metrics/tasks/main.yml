@@ -1,0 +1,47 @@
+---
+- name: Textfile dir from Alloy exists
+  ansible.builtin.stat:
+    path: "{{ pbs_textfile_dir }}"
+  register: pbs_dir
+
+- name: Alloy must be installed first
+  ansible.builtin.assert:
+    that: pbs_dir.stat.isdir | default(false)
+    fail_msg: "{{ pbs_textfile_dir }} missing — run playbooks/deploy-alloy.yml on this host first."
+
+- name: Script dir
+  ansible.builtin.file:
+    path: "{{ pbs_script_dir }}"
+    state: directory
+    mode: "0755"
+
+- name: Collector script
+  ansible.builtin.copy:
+    src: pbs-metrics.py
+    dest: "{{ pbs_script_dir }}/pbs-metrics.py"
+    mode: "0755"
+
+- name: Units
+  ansible.builtin.template:
+    src: "{{ item.src }}"
+    dest: /etc/systemd/system/{{ item.dest }}
+    mode: "0644"
+  loop:
+    - { src: pbs-metrics.service.j2, dest: pbs-metrics.service }
+    - { src: "{{ role_path }}/files/pbs-metrics.timer", dest: pbs-metrics.timer }
+  register: pbs_units
+
+- name: Timer
+  ansible.builtin.systemd:
+    name: pbs-metrics.timer
+    enabled: true
+    state: started
+    daemon_reload: "{{ pbs_units.changed }}"
+
+- name: Run once now
+  ansible.builtin.command: systemctl start pbs-metrics.service
+  changed_when: false
+
+- name: pbs.prom written and the collector is up
+  ansible.builtin.command: grep -q '^pbs_metrics_up 1$' {{ pbs_textfile_dir }}/pbs.prom
+  changed_when: false

@@ -1,0 +1,11 @@
+# Managed by Perimeter (Ansible role "pbs_metrics")
+[Unit]
+Description=PBS backup metrics for Prometheus (read-only)
+After=proxmox-backup.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 {{ pbs_script_dir }}/pbs-metrics.py {{ pbs_textfile_dir }} {{ pbs_ignore_ids | join(" ") }}
+Nice=10
+IOSchedulingClass=idle
+TimeoutStartSec=4min

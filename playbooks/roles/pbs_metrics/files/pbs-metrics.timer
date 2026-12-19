@@ -1,0 +1,10 @@
+# Managed by Perimeter (Ansible role "pbs_metrics")
+[Unit]
+Description=PBS backup metrics every 5 minutes
+
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=5min
+
+[Install]
+WantedBy=timers.target

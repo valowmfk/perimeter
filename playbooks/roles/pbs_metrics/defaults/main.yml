@@ -1,0 +1,6 @@
+---
+# PBS backup metrics for Prometheus (read-only: "datastore list" + "task list" + a directory walk;
+# never backup/prune/gc/verify), written as pbs.prom into the textfile dir Alloy reads.
+pbs_textfile_dir: /var/lib/alloy/textfile
+pbs_script_dir: /usr/local/libexec/pbs-metrics
+pbs_ignore_ids: []                # backup group ids (vmid / host name) never to report; set in inventory
