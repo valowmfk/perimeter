@@ -160,15 +160,11 @@ def _pihole_remove_host(ip: str, fqdn: str) -> bool:
         _pihole_logout(auth)
 
 
-def _pihole_find_record_by_fqdn(fqdn: str) -> list[tuple[str, str]]:
-    """
-    Look up all records matching a given FQDN.
-    Returns list of (ip, fqdn) tuples found.
-    """
+def dns_list_records() -> list[tuple[str, str]] | None:
+    """All local A records as (ip, name) pairs, one per name; None if Pi-hole can't be read."""
     auth = _pihole_auth()
     if not auth:
-        return []
-
+        return None
     try:
         r = requests.get(
             f"{PIHOLE_API_URL}/api/config/dns/hosts",
@@ -177,17 +173,20 @@ def _pihole_find_record_by_fqdn(fqdn: str) -> list[tuple[str, str]]:
         )
         r.raise_for_status()
         hosts = r.json().get("config", {}).get("dns", {}).get("hosts", [])
-        matches = []
-        for entry in hosts:
-            parts = entry.split(None, 1)
-            if len(parts) == 2 and parts[1] == fqdn:
-                matches.append((parts[0], parts[1]))
-        return matches
+        return [(p[0], name) for p in (e.split() for e in hosts) if len(p) > 1 for name in p[1:]]
     except Exception as e:
         qlog_warning(COMPONENT, f"Pi-hole lookup error: {e}")
-        return []
+        return None
     finally:
         _pihole_logout(auth)
+
+
+def _pihole_find_record_by_fqdn(fqdn: str) -> list[tuple[str, str]]:
+    """
+    Look up all records matching a given FQDN.
+    Returns list of (ip, fqdn) tuples found.
+    """
+    return [(ip, name) for ip, name in dns_list_records() or [] if name == fqdn]
 
 
 # ────────────────────────────────────────────

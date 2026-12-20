@@ -110,10 +110,12 @@ def destroy_vm(vmid: int) -> int:
 
     # DNS cleanup
     from config import cfg
+    from helpers.drift import remember_leftover
     if cfg.FEATURES.get("dns", True):
         qlog(COMPONENT, f"Removing DNS record for {key}...")
         if not dns_remove_record(ip, key):
             qlog_warning(COMPONENT, f"DNS record removal failed for {key} — continuing with destroy")
+            remember_leftover("dns", key, ip)  # reported as stale_record drift until it's gone
     else:
         qlog(COMPONENT, "DNS feature disabled — skipping DNS record removal")
 
@@ -122,6 +124,7 @@ def destroy_vm(vmid: int) -> int:
         qlog(COMPONENT, f"Removing Netbox IPAM entry for {key}...")
         if not netbox_delete_ip(ip):
             qlog_warning(COMPONENT, f"Netbox IPAM removal failed for {key} — continuing with destroy")
+            remember_leftover("ipam", key, ip)  # reported as stale_ip drift until it's gone
     else:
         qlog(COMPONENT, "IPAM feature disabled — skipping Netbox entry removal")
 

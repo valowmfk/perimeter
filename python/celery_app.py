@@ -50,10 +50,14 @@ celery.conf.beat_schedule = {
         "task": "perimeter.brief_notify_check",
         "schedule": 300.0,
     },
+    "drift-check": {
+        "task": "perimeter.drift_check",
+        "schedule": 900.0,
+    },
 }
 
 # Explicitly import task modules so they register with Celery
-from celery.signals import before_task_publish, task_prerun
+from celery.signals import before_task_publish, task_prerun, task_success
 from utils.qlog import get_correlation_id, set_correlation_id
 
 
@@ -63,6 +67,20 @@ def _send_correlation_id(headers=None, **_):
     cid = get_correlation_id()
     if cid and headers is not None:
         headers.setdefault("perimeter_cid", cid)
+
+
+# perimeter_schedule_last_success_timestamp_seconds: Beat tasks record their last clean finish.
+SCHEDULE_OK_KEY = "perimeter:metrics:schedule_ok"
+_BEAT_NAMES = {v["task"]: k for k, v in celery.conf.beat_schedule.items()}
+
+
+@task_success.connect
+def _record_schedule_success(sender=None, **_):
+    name = _BEAT_NAMES.get(getattr(sender, "name", ""))
+    if name:
+        import time
+        import redis
+        redis.Redis.from_url(cfg.REDIS_URL).hset(SCHEDULE_OK_KEY, name, time.time())
 
 
 # Jobs with no request behind them (beat schedules) use their own task id, as before.

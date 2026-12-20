@@ -59,6 +59,18 @@ RUN_LOG_MAX_AGE_DAYS = 30
 # its first GRACE_SECONDS so a Perimeter restart never pages (in-memory on purpose).
 _WORKER_START = datetime.now(timezone.utc)
 
+# Job failure counter: a small fixed set of types (Prometheus label values)
+JOB_FAILURES_KEY = "perimeter:metrics:job_failures"
+JOB_TYPES = {
+    "perimeter.provision_vm": "provision",
+    "perimeter.destroy_vm": "destroy",
+    "perimeter.bootstrap_vm": "bootstrap",
+    "perimeter.run_playbook": "playbook",
+    "perimeter.run_node_update": "node-update",
+    "perimeter.refresh_template": "template-refresh",
+    "perimeter.run_fleet": "fleet-deploy",
+}
+
 
 def _prune_run_logs(log_dir, max_age_days=RUN_LOG_MAX_AGE_DAYS):
     """Delete run logs older than max_age_days (bounds disk; best-effort)."""
@@ -193,6 +205,10 @@ def _run_subprocess(task, cmd, cwd, env_extra=None, channel=None, capture_recap=
 
     # Signal completion
     _redis.publish(pub_channel, "__COMPLETE__")
+
+    # perimeter_job_failures_total{type} (served by Flask's /metrics from this hash)
+    if status != "success":
+        _redis.hincrby(JOB_FAILURES_KEY, JOB_TYPES.get(task.name, "other"), 1)
 
     # Update job metadata
     _redis.hset(f"perimeter:job:{task_id}", mapping={
@@ -444,6 +460,13 @@ def alertmanager_heartbeat_check():
     if not heartbeat.configured():
         return {"skipped": "not configured"}
     return heartbeat.evaluate_and_notify(process_start=_WORKER_START)
+
+
+@celery.task(name="perimeter.drift_check")
+def drift_check():
+    """Beat tick (15 min): DNS/IPAM drift for Perimeter's own hosts, stored for /metrics."""
+    from helpers import drift
+    return drift.check()
 
 
 @celery.task(name="perimeter.brief_notify_check")

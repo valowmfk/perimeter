@@ -123,6 +123,24 @@ def _find_ip_id(ip: str) -> int | None:
         return None
 
 
+def netbox_list_ips() -> list[tuple[str, str]] | None:
+    """All IP address entries as (ip, dns_name) pairs; None if Netbox can't be read."""
+    if not cfg.NETBOX_API_TOKEN:
+        return None
+    out, url, params = [], f"{cfg.NETBOX_URL}/api/ipam/ip-addresses/", {"limit": 500}
+    try:
+        while url:
+            r = requests.get(url, headers=_headers(), params=params, verify=True, timeout=15)
+            r.raise_for_status()
+            body = r.json()
+            out += [(x["address"].split("/")[0], x.get("dns_name") or "") for x in body.get("results", [])]
+            url, params = body.get("next"), None  # next already carries the query
+        return out
+    except Exception as e:
+        qlog_warning(COMPONENT, f"Netbox list error: {e}")
+        return None
+
+
 def netbox_delete_ip(ip: str) -> bool:
     """
     Delete an IP address entry from Netbox IPAM.

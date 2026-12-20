@@ -97,6 +97,7 @@ def create_app() -> Flask:
         # Alertmanager heartbeat age is computed at scrape time from durable state
         # (NaN until the first heartbeat arrives).
         from helpers import coverage  # noqa: F401  registers the coverage collector on first scrape
+        from helpers import ops_metrics  # noqa: F401  OBS-9 drift/job/schedule/cert metrics
         from helpers import heartbeat
         from utils.metrics import ALERTMANAGER_HEARTBEAT_AGE
         _age = heartbeat.get_status()["age_seconds"]
