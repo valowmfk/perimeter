@@ -53,4 +53,24 @@ celery.conf.beat_schedule = {
 }
 
 # Explicitly import task modules so they register with Celery
+from celery.signals import before_task_publish, task_prerun
+from utils.qlog import get_correlation_id, set_correlation_id
+
+
+# One id per job, from the web request that queued it: its AUDIT line and the worker's lines share it.
+@before_task_publish.connect
+def _send_correlation_id(headers=None, **_):
+    cid = get_correlation_id()
+    if cid and headers is not None:
+        headers.setdefault("perimeter_cid", cid)
+
+
+# Jobs with no request behind them (beat schedules) use their own task id, as before.
+@task_prerun.connect
+def _adopt_correlation_id(task_id=None, task=None, **_):
+    req = task.request if task else None
+    cid = (getattr(req, "perimeter_cid", None) or (getattr(req, "headers", None) or {}).get("perimeter_cid")) if req else None
+    set_correlation_id(cid or task_id or "")
+
+
 import tasks.workflows  # noqa: F401

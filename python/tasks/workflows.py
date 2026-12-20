@@ -16,6 +16,7 @@ from datetime import datetime, timezone
 import redis
 
 from axapi.utils import qlog_warning
+from utils.qlog import get_correlation_id
 from celery_app import celery
 from config import cfg
 
@@ -110,7 +111,8 @@ def _run_subprocess(task, cmd, cwd, env_extra=None, channel=None, capture_recap=
 
     if env_extra:
         env.update(env_extra)
-    env["PERIMETER_CORRELATION_ID"] = task_id
+    # The queuing request's id (set at task start), so the trace begins at the web AUDIT line
+    env["PERIMETER_CORRELATION_ID"] = get_correlation_id() or task_id
 
     # Store task metadata in Redis for job listing
     _redis.hset(f"perimeter:job:{task_id}", mapping={
