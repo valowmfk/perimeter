@@ -8,7 +8,7 @@ input from the alert is the `vm` label, and it must match a host Perimeter monit
 an alert or the model is ever executed.
 
 Hard limits, enforced here and not only in the bot: no deletes; no network, HA, storage or
-cluster changes; k3s nodes (never in /api/sd/hosts) and BTC (1001) excluded; one run at a time;
+cluster changes; k3s nodes and BTC (1001) excluded; templates and HA-managed or locked guests never started; one run at a time;
 a cooldown per runbook and target; at most DAILY_CAP runs a day; PERIMETER_RUNBOOKS_ENABLED=0
 refuses everything.
 """
@@ -36,10 +36,12 @@ EXCLUDED_VMIDS = {"1001"}                       # BTC: never touched by anything
 READY_TIMEOUT = 300
 SSH_KEY = "~/.ssh/ansible_perimeter"
 
+START_TIMEOUT = 120
 # id -> (per-host target?, cooldown seconds)
 RUNBOOKS = {
     "restart-agent": (True, 1800),
     "rerun-drift-check": (False, 3600),
+    "start-guest": (True, 3600),
 }
 
 
@@ -61,6 +63,8 @@ def refuse_reason(runbook: str, vm: str, approved_by: str) -> str | None:
         return "approver is not allowed"
     if runbook not in RUNBOOKS:
         return f"unknown runbook {runbook!r}"
+    if runbook == "start-guest":
+        return _guest(vm)[2] if vm else "a vm is required"
     if RUNBOOKS[runbook][0]:
         h = _host(vm) if vm else None
         if h is None:
@@ -68,6 +72,35 @@ def refuse_reason(runbook: str, vm: str, approved_by: str) -> str | None:
         if h["labels"].get("vmid") in EXCLUDED_VMIDS:
             return f"{vm} is excluded from runbooks"
     return None
+
+
+def _k3s_nodes() -> set:
+    from helpers.node_updates import K3S_GROUP
+    from utils.inventory_yaml import group_hosts
+    try:
+        return {f.split(".")[0] for f in group_hosts(K3S_GROUP)}
+    except FileNotFoundError:
+        return set()
+
+
+def _guest(vm: str) -> tuple[dict | None, dict | None, str | None]:
+    """(perimeter_host_info labels, Proxmox resource, refusal) for the one guest with this vm label:
+    the same mapping the ProxmoxGuestUnexpectedlyStopped alert's labels come from."""
+    from helpers.coverage import build_hosts, perimeter_vmids
+    from routes.sd_bp import load_coverage
+    from routes.shared import cluster_vm_health
+    res = cluster_vm_health(detail=True)
+    if not res:
+        return None, None, "Proxmox unreachable"
+    hits = [h for h in build_hosts(load_coverage(), res, perimeter_vmids(), {}) if h["vm"] == vm and h["vmid"]]
+    if len(hits) != 1:
+        return None, None, f"{vm!r} matches {len(hits)} Proxmox guests, need exactly 1"
+    h, r = hits[0], res[int(hits[0]["vmid"])]
+    if h["vmid"] in EXCLUDED_VMIDS or vm in _k3s_nodes():
+        return h, r, f"{vm} is excluded from runbooks"
+    if r.get("template"):
+        return h, r, f"{vm} is a template"
+    return h, r, None
 
 
 def reserve(runbook: str, vm: str, proposal_id: str) -> tuple[str | None, str]:
@@ -162,4 +195,45 @@ def rerun_drift_check(vm: str) -> dict:
     return {"ok": True, "detail": "drift check ok: " + ", ".join(f"{k} {v} items" for k, v in summary.items())}
 
 
-ACTIONS = {"restart-agent": restart_agent, "rerun-drift-check": rerun_drift_check}
+def _pm(method: str, path: str) -> dict:
+    from routes.shared import PM_API_URL, pm_headers
+    r = requests.request(method, f"{PM_API_URL}{path}", headers=pm_headers(), verify=False, timeout=15)
+    r.raise_for_status()
+    return r.json().get("data") or {}
+
+
+def start_guest(vm: str) -> dict:
+    """Start one stopped guest via the Proxmox API; verify it runs (and, for an Alloy host, reports)."""
+    h, r, why = _guest(vm)
+    if why:
+        return {"ok": False, "detail": why}
+    base = f"/nodes/{r['node']}/{r['type']}/{h['vmid']}/status"
+    st = _pm("GET", f"{base}/current")
+    if st.get("status") == "running":
+        return {"ok": True, "detail": "already running; nothing started"}
+    if st.get("status") != "stopped":
+        return {"ok": False, "detail": f"guest is {st.get('status')!r}, not stopped"}
+    if st.get("lock"):
+        return {"ok": False, "detail": f"guest is locked ({st['lock']}, e.g. a backup); not starting it"}
+    if (st.get("ha") or {}).get("managed"):
+        return {"ok": False, "detail": "guest is HA-managed: HA decides, not a runbook"}
+    qlog(COMPONENT, f"starting {r['type']} {h['vmid']} ({vm}) on {r['node']}")
+    _pm("POST", f"{base}/start")
+    deadline = time.time() + START_TIMEOUT
+    while _pm("GET", f"{base}/current").get("status") != "running":
+        if time.time() > deadline:
+            return {"ok": False, "detail": f"start requested but not running after {START_TIMEOUT}s"}
+        time.sleep(5)
+    sd = _host(vm)
+    if not sd:  # appliances, LXCs, hosts without Alloy: Proxmox's state is the check
+        return {"ok": True, "detail": f"{r['type']} {h['vmid']} started and running (no Alloy to check)"}
+    url = f"http://{sd['targets'][0]}/-/ready"
+    deadline = time.time() + READY_TIMEOUT * 2
+    while time.time() < deadline:
+        if _ready(url):
+            return {"ok": True, "detail": f"{r['type']} {h['vmid']} started; Alloy answers on :12345"}
+        time.sleep(10)
+    return {"ok": False, "detail": f"started and running, but Alloy not ready after {READY_TIMEOUT * 2}s"}
+
+
+ACTIONS = {"restart-agent": restart_agent, "rerun-drift-check": rerun_drift_check, "start-guest": start_guest}

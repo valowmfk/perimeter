@@ -23,8 +23,9 @@ from pathlib import Path
 
 import httpx2
 
-KNOWN = {"restart-agent": "restart Alloy on `{vm}`", "rerun-drift-check": "re-run the DNS/IPAM drift check"}
-PER_HOST = {"restart-agent"}
+KNOWN = {"restart-agent": "restart Alloy on `{vm}`", "rerun-drift-check": "re-run the DNS/IPAM drift check",
+         "start-guest": "start the stopped guest `{vm}`"}
+PER_HOST = {"restart-agent", "start-guest"}
 EXPIRY = 900           # seconds a button stays valid
 MAX_VMS = 3
 FREEZE_AFTER = 2       # failed runs per incident

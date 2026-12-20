@@ -76,6 +76,13 @@ def build_hosts(cov: dict, resources: dict, tf_vmids: set, reachable: dict) -> l
     return [{k: str(v).lower() for k, v in h.items()} for h in hosts]
 
 
+def perimeter_vmids() -> set:
+    """VMIDs Perimeter's Terraform made (monitored/alloy unless coverage.yml says otherwise)."""
+    from utils.tfvars_io import read_tfvars
+    return {int(v["vm_id"]) for v in read_tfvars(cfg.TF_LINUX_TFVARS_PATH).get("vm_configs", {}).values()
+            if str(v.get("vm_id", "")).isdigit()}
+
+
 def refresh(now: float | None = None) -> None:
     now = now or time.time()
     with _lock:
@@ -84,7 +91,6 @@ def refresh(now: float | None = None) -> None:
         _cache["checked"] = now
         from routes.sd_bp import load_coverage
         from routes.shared import cluster_vm_health
-        from utils.tfvars_io import read_tfvars
         try:
             cov = load_coverage()
         except (ValueError, TypeError, AttributeError, OSError) as e:
@@ -93,8 +99,7 @@ def refresh(now: float | None = None) -> None:
         resources = cluster_vm_health(detail=True)
         if not resources:
             return  # Proxmox unreachable: keep last good data and timestamp
-        tf_vmids = {int(v["vm_id"]) for v in read_tfvars(cfg.TF_LINUX_TFVARS_PATH).get("vm_configs", {}).values()
-                    if str(v.get("vm_id", "")).isdigit()}
+        tf_vmids = perimeter_vmids()
         addresses = [h["address"] for h in cov["static"]]
         with ThreadPoolExecutor(max_workers=max(1, len(addresses))) as pool:
             reachable = dict(zip(addresses, pool.map(_ping, addresses)))
