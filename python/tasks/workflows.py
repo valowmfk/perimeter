@@ -510,16 +510,30 @@ def cert_sync(self):
 def run_runbook(runbook, vm, proposal_id, approved_by, lock_token):
     """OBS-13: one approved runbook (routes/runbooks_bp.py reserved it). Never raises: a failed fix
     is a result for the Discord thread, not a PerimeterJobFailed alert."""
-    from helpers import runbooks
-    from routes.audit import audit_log
+    # Every line goes through qlog, so it carries the approving request's correlation_id (the job trace)
+    import traceback
+    from axapi.utils import qlog, qlog_error
+    target = f"{runbook}:{vm or '-'}"
+    qlog("RUNBOOK", f"start {target} proposal={proposal_id} task={run_runbook.request.id}")
     try:
+        from helpers import runbooks
         result = runbooks.ACTIONS[runbook](vm)
-    except Exception as e:
+    except Exception as e:  # imports included: the lock must always be released
+        qlog_error("RUNBOOK", f"{target} raised:\n{traceback.format_exc()}")
         result = {"ok": False, "detail": f"{type(e).__name__}: {e}"}
     finally:
-        runbooks.release(lock_token)
-    audit_log("runbook_ok" if result["ok"] else "runbook_failed", f"{runbook}:{vm or '-'}",
-              f"proposal={proposal_id} {result['detail'][:500]}", user=f"discord:{approved_by}")
+        try:
+            from helpers import runbooks
+            runbooks.release(lock_token)
+        except Exception as e:  # the lock's TTL still frees it
+            qlog_error("RUNBOOK", f"lock release failed: {type(e).__name__}: {e}")
+    (qlog if result["ok"] else qlog_error)("RUNBOOK", f"{target} {'ok' if result['ok'] else 'failed'}: {result['detail']}")
+    try:
+        from routes.audit import audit_log
+        audit_log("runbook_result", target, f"{'ok' if result['ok'] else 'failed'} proposal={proposal_id} "
+                                            f"{result['detail'][:500]}", user=f"discord:{approved_by}")
+    except Exception as e:
+        qlog_error("RUNBOOK", f"audit log failed: {type(e).__name__}: {e}")
     return result
 
 

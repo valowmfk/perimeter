@@ -7,8 +7,9 @@ VM provisioning, playbook runs, template refreshes, cert operations.
 import os
 import sys
 
-# Ensure python/ is on the path
+# Ensure python/ is on the path, and the repo root: tasks reuse routes.* helpers (Proxmox, audit log)
 sys.path.insert(0, os.path.dirname(__file__))
+sys.path.insert(1, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from celery import Celery
 from config import cfg

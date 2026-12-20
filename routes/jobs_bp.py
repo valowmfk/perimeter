@@ -44,7 +44,8 @@ def api_task_status(task_id):
         "task_id": task_id,
         "state": result.state,
         "status": meta_decoded.get("status", result.state.lower()),
-        "result": result.result if result.ready() else None,
+        # a failed task's result is the exception: send its text, not an unserializable object (500)
+        "result": (str(result.result) if result.failed() else result.result) if result.ready() else None,
         "started_at": meta_decoded.get("started_at"),
         "finished_at": meta_decoded.get("finished_at"),
     })
