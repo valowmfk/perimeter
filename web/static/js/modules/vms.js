@@ -58,38 +58,52 @@ function classifyTemplateName(name) {
 function streamTask(streamUrl, termEl, onComplete) {
     /**
      * Connect to a Celery task's SSE stream and display output in the terminal.
-     * Calls onComplete() when the task finishes.
+     * Calls onComplete() once when the task finishes. A dropped connection (a proxy
+     * timing out, a network blip) reconnects while the task still runs; returns a
+     * handle whose close() stops it.
      */
-    const evtSource = new EventSource(streamUrl);
+    const statusUrl = streamUrl.replace(/\/stream$/, '');
     // Only the main Live Stream has the dot/empty-state chrome; fleet log panels don't.
     const isMain = termEl.id === 'terminalLog';
-    let lines = 0;
-    const settle = () => {
+    let lines = 0, retries = 0, evtSource = null, closed = false;
+
+    const write = (line) => { termEl.innerHTML += ansiToHtml(line + '\n'); termEl.scrollTop = termEl.scrollHeight; };
+    const finish = (note) => {
+        if (closed) return;
+        closed = true;
+        if (evtSource) evtSource.close();
+        if (note) write(note);
         const dot = document.getElementById('streamLiveDot');
         if (isMain && dot) dot.classList.remove('streaming');
-    };
-
-    evtSource.onmessage = (event) => {
-        const line = event.data;
-        if (line === '__COMPLETE__') {
-            evtSource.close();
-            settle();
-            if (onComplete) onComplete();
-            return;
-        }
-        termEl.innerHTML += ansiToHtml(line + '\n');
-        termEl.scrollTop = termEl.scrollHeight;
-        if (isMain) markStreamActivity(termEl, line.includes('✖') || line.includes('fatal:'), ++lines);
-    };
-
-    evtSource.onerror = () => {
-        evtSource.close();
-        settle();
-        termEl.innerHTML += ansiToHtml('[PERIMETER] Stream connection lost\n');
         if (onComplete) onComplete();
     };
 
-    return evtSource;
+    const connect = () => {
+        evtSource = new EventSource(streamUrl);
+        evtSource.onmessage = (event) => {
+            const line = event.data;
+            if (line === '__COMPLETE__') { finish(); return; }
+            retries = 0;
+            write(line);
+            if (isMain) markStreamActivity(termEl, line.includes('✖') || line.includes('fatal:'), ++lines);
+        };
+        evtSource.onerror = () => {
+            evtSource.close();
+            if (closed) return;
+            // Pub/sub keeps no history: if the task already ended, its __COMPLETE__ is gone.
+            fetch(statusUrl).then(r => r.json()).then(t => {
+                if (['SUCCESS', 'FAILURE', 'REVOKED'].includes(t.state)) finish('[PERIMETER] Job finished: ' + (t.status || t.state.toLowerCase()));
+                else if (++retries > 20) finish('[PERIMETER] Stream connection lost');
+                else {
+                    write('[PERIMETER] Stream connection dropped, reconnecting (output during the gap is not shown)');
+                    setTimeout(() => { if (!closed) connect(); }, 3000);
+                }
+            }).catch(() => finish('[PERIMETER] Stream connection lost'));
+        };
+    };
+    connect();
+
+    return { close: () => { closed = true; if (evtSource) evtSource.close(); } };
 }
 
 /* ============================
