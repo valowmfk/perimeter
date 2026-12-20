@@ -18,6 +18,7 @@ from flask import Blueprint, Response, jsonify, request, send_file
 from jinja2 import Environment, FileSystemLoader, TemplateNotFound
 
 from config import cfg
+from helpers import certbot
 from utils.metrics import CERT_DEPLOYS
 from .audit import audit_log
 from .shared import (
@@ -482,13 +483,7 @@ def cert_execute():
     cert_args = [
         "certonly", "--dns-cloudflare", "--dns-cloudflare-credentials", cred_file,
         "--dns-cloudflare-propagation-seconds", str(cfg.CERTBOT_DNS_PROPAGATION_SECONDS),
-        # certbot runs as root inside the container and writes privkey as
-        # root-owned 0600, which this (non-root) service then can't read — cert
-        # download and vThunder deploy 500 on PermissionError. Chown the tree
-        # back to the service user on issuance/renewal. Runs in-container as
-        # root; numeric uid/gid map to the host user via the bind mount.
-        "--deploy-hook", f"chown -R {os.getuid()}:{os.getgid()} /etc/letsencrypt",
-    ]
+    ] + certbot.chown_hook()
     for d in domains:
         cert_args.extend(["-d", d])
     cert_args.extend(["--cert-name", domains[0]])
@@ -519,11 +514,7 @@ def cert_execute():
     def run_certbot():
         try:
             cert_sessions[session_id]["output"].append("Preparing Certbot container (pulling image if needed)...")
-            compose_cmd = [
-                "docker", "compose",
-                "-f", os.path.join(config["compose_dir"], "docker-compose.yml"),
-                "run", "--quiet-pull", "--rm", config["service"],
-            ] + cert_args
+            compose_cmd = certbot.compose_cmd(config, cert_args)
 
             process = subprocess.Popen(
                 compose_cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,

@@ -54,6 +54,10 @@ celery.conf.beat_schedule = {
         "task": "perimeter.drift_check",
         "schedule": 900.0,
     },
+    "cert-sync": {
+        "task": "perimeter.cert_sync",
+        "schedule": 86400.0,
+    },
 }
 
 # Explicitly import task modules so they register with Celery

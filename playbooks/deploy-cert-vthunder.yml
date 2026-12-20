@@ -28,7 +28,9 @@
     cert_name: "{{ domain | replace('.', '_') | replace('*', 'wildcard') }}"
     base_domain: "{{ domain.split('.')[-2:] | join('.') }}"
     perimeter_root: "{{ lookup('env', 'PERIMETER_ROOT') | default('/opt/perimeter', true) }}"
-    cert_source_dir: "{{ perimeter_root }}/certificates/{{ base_domain }}/live/{{ domain }}"
+    # Certs live in the state dir (PERIMETER_STATE_DIR), not the read-only code tree
+    perimeter_state: "{{ lookup('env', 'PERIMETER_STATE_DIR') | default('/var/lib/perimeter', true) }}"
+    cert_source_dir: "{{ perimeter_state }}/certificates/{{ base_domain }}/live/{{ domain }}"
 
     # Cert file — fullchain includes intermediates for proper chain validation
     cert_file: "fullchain.pem"

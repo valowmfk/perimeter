@@ -307,6 +307,23 @@ class AxapiClient:
 
         return self._parse_response(resp)
 
+    def upload(self, path: str, meta: Dict[str, Any], filename: str, content: bytes,
+               *, timeout: Optional[int] = None) -> Dict[str, Any]:
+        """Multipart file import (aXAPI file/* endpoints): a JSON part plus the file part."""
+        if not path.startswith("/axapi/v3/file/") or any(c in path for c in "?#%\\"):
+            raise AxapiError(f"Unsafe AXAPI upload path: {path!r}")
+        files = {
+            "json": ("blob", json.dumps(meta), "application/json"),
+            "file": (filename, content, "application/octet-stream"),
+        }
+        try:
+            # No Content-Type header: requests sets the multipart boundary itself.
+            resp = self._session.post(f"{self._base_url}{path}", headers=self._auth_headers(), files=files,
+                                      timeout=timeout or self.timeout, verify=self.verify_ssl)
+        except requests.RequestException as exc:
+            raise AxapiTransportError(f"HTTP transport error: {exc}") from exc
+        return self._parse_response(resp)
+
     def get(self, path: str, *, timeout: Optional[int] = None) -> Dict[str, Any]:
         return self.request("GET", path, timeout=timeout)
 

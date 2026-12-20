@@ -7,6 +7,7 @@ OBS-9 metrics on Perimeter's /metrics, read at scrape time from what the worker 
   perimeter_schedule_last_success_timestamp_seconds{schedule}     Beat tasks + node-update schedules
   perimeter_schedule_interval_seconds{schedule}
   perimeter_cert_expiry_days{name}                                certs Perimeter issued (negative = expired)
+  perimeter_vthunder_cert_expiry_days{vm,cert,kind}               the same certs as found on each vThunder (vip|mgmt)
 """
 
 from __future__ import annotations
@@ -60,7 +61,8 @@ class OpsCollector:
         for name in ("perimeter_dns_drift", "perimeter_ipam_drift",
                      "perimeter_drift_check_last_success_timestamp_seconds",
                      "perimeter_schedule_last_success_timestamp_seconds",
-                     "perimeter_schedule_interval_seconds", "perimeter_cert_expiry_days"):
+                     "perimeter_schedule_interval_seconds", "perimeter_cert_expiry_days",
+                     "perimeter_vthunder_cert_expiry_days"):
             yield GaugeMetricFamily(name, "")
         yield CounterMetricFamily("perimeter_job_failures", "")
 
@@ -100,6 +102,15 @@ class OpsCollector:
             every.add_metric([name], interval)
         yield last
         yield every
+
+        from helpers.vthunder_certs import expiry_rows
+        served = GaugeMetricFamily("perimeter_vthunder_cert_expiry_days",
+                                   "Days until a cert on a vThunder expires, as last read from the device",
+                                   labels=["vm", "cert", "kind"])
+        now = time.time()
+        for vm, cert, kind, ts in sorted(expiry_rows()):
+            served.add_metric([vm, cert, kind], round((ts - now) / 86400, 2))
+        yield served
 
         certs = GaugeMetricFamily("perimeter_cert_expiry_days", "Days until a Perimeter-issued cert expires",
                                   labels=["name"])

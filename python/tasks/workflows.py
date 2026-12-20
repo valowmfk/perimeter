@@ -69,6 +69,7 @@ JOB_TYPES = {
     "perimeter.run_node_update": "node-update",
     "perimeter.refresh_template": "template-refresh",
     "perimeter.run_fleet": "fleet-deploy",
+    "perimeter.cert_sync": "cert-deploy",
 }
 
 
@@ -495,6 +496,14 @@ def refresh_template(self, template_name, node="goldfinger"):
     ]
 
     return _run_subprocess(self, cmd, root_dir)
+
+
+@celery.task(bind=True, name="perimeter.cert_sync")
+def cert_sync(self):
+    """Beat (daily): renew due certs, then push newer ones to every vThunder (VIP + management)."""
+    root_dir = str(cfg.ROOT_DIR)
+    cmd = ["python3", "-u", os.path.join(root_dir, "python", "workflows", "cert_sync.py")]
+    return _run_subprocess(self, cmd, root_dir, command_label="cert sync")
 
 
 # ── Fleet Orchestrator ───────────────────────────────────
