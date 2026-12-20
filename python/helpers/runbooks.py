@@ -55,8 +55,10 @@ def _host(vm: str) -> dict | None:
     return next((e for e in sd_targets() if e["labels"]["vm"] == vm), None)
 
 
-def refuse_reason(runbook: str, vm: str, approved_by: str) -> str | None:
-    """Why this run may not start (checked before anything is reserved), else None."""
+def refuse_reason(runbook: str, vm: str, approved_by: str, vmid: str = "") -> str | None:
+    """Why this run may not start (checked before anything is reserved), else None.
+    `vmid` is the alert's vmid as the button recorded it: when given, the vm must still be that guest
+    (a guest re-created under the same name gets a new vmid and is refused)."""
     if not cfg.RUNBOOKS_ENABLED:
         return "runbooks are disabled (PERIMETER_RUNBOOKS_ENABLED=0)"
     if not cfg.DISCORD_APPROVER_ID or approved_by != cfg.DISCORD_APPROVER_ID:
@@ -64,14 +66,21 @@ def refuse_reason(runbook: str, vm: str, approved_by: str) -> str | None:
     if runbook not in RUNBOOKS:
         return f"unknown runbook {runbook!r}"
     if runbook == "start-guest":
-        return _guest(vm)[2] if vm else "a vm is required"
-    if RUNBOOKS[runbook][0]:
+        if not vm:
+            return "a vm is required"
+        h, _, why = _guest(vm)
+        now = h["vmid"] if h else ""
+    elif RUNBOOKS[runbook][0]:
         h = _host(vm) if vm else None
         if h is None:
             return f"{vm!r} is not a host Perimeter monitors"
-        if h["labels"].get("vmid") in EXCLUDED_VMIDS:
-            return f"{vm} is excluded from runbooks"
-    return None
+        now = h["labels"].get("vmid", "")
+        why = f"{vm} is excluded from runbooks" if now in EXCLUDED_VMIDS else None
+    else:
+        return None
+    if not why and vmid and now != vmid:
+        why = f"{vm} is now vmid {now or '?'}, not {vmid} as alerted: not the same guest"
+    return why
 
 
 def _k3s_nodes() -> set:

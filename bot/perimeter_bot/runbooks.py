@@ -33,20 +33,22 @@ POLL_SECONDS, POLL_LIMIT = 10, 1200
 log = logging.getLogger("perimeter-discord")
 
 
-def wanted(alerts: list[dict]) -> list[tuple[str, str, str]]:
-    """(runbook, vm, fingerprint) to offer for these alerts; [] if they span more than MAX_VMS hosts."""
+def wanted(alerts: list[dict]) -> list[tuple[str, str, str, str]]:
+    """(runbook, vm, vmid, fingerprint) to offer for these alerts; [] if they span more than MAX_VMS hosts.
+    vmid pins the button to the alerted guest: Perimeter refuses if the vm is a different guest by then."""
     want = {}
     for a in alerts:
         rb = (a.get("annotations") or {}).get("runbook")
         if rb not in KNOWN or a.get("status") != "firing":
             continue
-        vm = (a.get("labels") or {}).get("vm", "") if rb in PER_HOST else ""
+        labels = a.get("labels") or {}
+        vm = labels.get("vm", "") if rb in PER_HOST else ""
         if rb in PER_HOST and not vm:
             continue
-        want.setdefault((rb, vm), a["fingerprint"])
+        want.setdefault((rb, vm), (labels.get("vmid", "") if rb in PER_HOST else "", a["fingerprint"]))
     if len({vm for _, vm in want if vm}) > MAX_VMS:
         return []
-    return [(rb, vm, fp) for (rb, vm), fp in want.items()]
+    return [(rb, vm, vmid, fp) for (rb, vm), (vmid, fp) in want.items()]
 
 
 class Runbooks:
@@ -56,6 +58,8 @@ class Runbooks:
             db.execute("CREATE TABLE IF NOT EXISTS proposals (id TEXT PRIMARY KEY, incident_id INTEGER NOT NULL, "
                        "runbook TEXT NOT NULL, vm TEXT NOT NULL, fingerprint TEXT NOT NULL, created REAL NOT NULL, "
                        "state TEXT NOT NULL, thread_id TEXT NOT NULL, text TEXT NOT NULL)")
+            if "vmid" not in {r[1] for r in db.execute("PRAGMA table_info(proposals)")}:  # added after OBS-13 v1
+                db.execute("ALTER TABLE proposals ADD COLUMN vmid TEXT NOT NULL DEFAULT ''")
 
     def _db(self) -> sqlite3.Connection:
         return sqlite3.connect(str(self.path), timeout=10)  # one per call: used from the gateway threads too
@@ -75,7 +79,7 @@ class Runbooks:
         with self._db() as db:
             if self._frozen(db, incident_id):
                 return 0
-            for rb, vm, fp in wanted(alerts):
+            for rb, vm, vmid, fp in wanted(alerts):
                 rows = db.execute("SELECT state, created FROM proposals WHERE incident_id=? AND runbook=? AND vm=?",
                                   (incident_id, rb, vm)).fetchall()
                 live = [s for s, c in rows if s in ("approved", "ok", "dismissed") or (s == "pending" and now - c < EXPIRY)]
@@ -83,8 +87,9 @@ class Runbooks:
                     continue
                 pid = uuid.uuid4().hex[:16]
                 text = f"🔧 Runbook `{rb}`: {KNOWN[rb].format(vm=vm)}? Matt only; expires in {EXPIRY // 60} min."
-                db.execute("INSERT INTO proposals VALUES (?,?,?,?,?,?,?,?,?)",
-                           (pid, incident_id, rb, vm, fp, now, "pending", thread_id, text))
+                db.execute("INSERT INTO proposals (id, incident_id, runbook, vm, fingerprint, created, state, thread_id, "
+                           "text, vmid) VALUES (?,?,?,?,?,?,?,?,?,?)",
+                           (pid, incident_id, rb, vm, fp, now, "pending", thread_id, text, vmid))
                 db.commit()
                 self.discord.post_buttons(thread_id, text, [(f"rb:run:{pid}", "Run", 1), (f"rb:no:{pid}", "Dismiss", 2)])
                 posted += 1
@@ -116,7 +121,7 @@ class Runbooks:
             return
         now = now or time.time()
         with self._db() as db:
-            cols = ("id", "incident_id", "runbook", "vm", "fingerprint", "created", "state", "thread_id", "text")
+            cols = ("id", "incident_id", "runbook", "vm", "fingerprint", "created", "state", "thread_id", "text", "vmid")
             row = db.execute(f"SELECT {','.join(cols)} FROM proposals WHERE id=?", (pid,)).fetchone()
             p = dict(zip(cols, row)) if row else None
             why = "Unknown proposal." if p is None else ("Already handled." if p["state"] != "pending" else
@@ -142,7 +147,7 @@ class Runbooks:
         name = f"`{p['runbook']}`" + (f" on `{p['vm']}`" if p["vm"] else "")
         task = "?"
         try:
-            r = self.perimeter.post("/api/runbooks/run", json={"runbook": p["runbook"], "vm": p["vm"],
+            r = self.perimeter.post("/api/runbooks/run", json={"runbook": p["runbook"], "vm": p["vm"], "vmid": p["vmid"],
                                                                "proposal_id": p["id"], "approved_by": user})
             if r.status_code != 200:
                 self._set(p["id"], "refused")

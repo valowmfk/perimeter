@@ -87,9 +87,9 @@ def mcp():
         if name not in tools or not isinstance(args, dict):
             return _error(rid, -32602, f"unknown tool {name!r}")
         fn, _, schema = tools[name]
+        if name in HANDOFF_TOOLS:  # strict: an unknown field (e.g. a spoofed "from") refuses the call
+            return _handoff_call(rid, client, name, fn, args, sorted(set(args) - set(schema["properties"])))
         args = {k: v for k, v in args.items() if k in schema["properties"]}
-        if name in HANDOFF_TOOLS:
-            return _handoff_call(rid, client, name, fn, args)
         qlog(COMPONENT, f"{client} called {name} {json.dumps(args)[:200]}")
         try:
             data = fn(**args)
@@ -101,13 +101,15 @@ def mcp():
     return _error(rid, -32601, f"method not found: {method}")
 
 
-def _handoff_call(rid, client, name, fn, args):
+def _handoff_call(rid, client, name, fn, args, unknown=()):
     """Handoff tools: the agent comes from the token; post/ack and every refusal get an AUDIT line (no body)."""
     from helpers.handoffs import AGENTS, Refused
     from .audit import audit_log
     agent = AGENTS[client]
     qlog(COMPONENT, f"{client} called {name}" + (f" id={args.get('id')}" if name == "handoff_ack" else ""))
     try:
+        if unknown:
+            raise Refused(f"unknown arguments: {', '.join(unknown)[:200]}")
         data = fn(agent, **args)
     except Refused as exc:
         audit_log("handoff_refused", name, f"from={agent}: {exc}", user=agent)
