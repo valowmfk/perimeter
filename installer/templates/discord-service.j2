@@ -1,0 +1,36 @@
+[Unit]
+Description=Perimeter Discord triage bot (OBS-12): Alertmanager alerts -> read-only Claude triage -> Discord threads
+After=redis.service network-online.target perimeter.service
+Wants=redis.service
+
+[Service]
+Type=simple
+User={{ service_user }}
+Group={{ service_user }}
+
+# Own Python 3.12 venv (the anthropic SDK needs 3.10+): python3.12 -m venv <state>/venvs/discord
+#   && <state>/venvs/discord/bin/pip install -r {{ install_dir }}/bot/requirements.txt
+ExecStart={{ state_dir }}/venvs/discord/bin/python -m perimeter_bot.main
+WorkingDirectory={{ install_dir }}/bot
+
+Environment=SOPS_AGE_KEY_FILE={{ age_key_path }}
+Environment=PERIMETER_ROOT={{ install_dir }}
+Environment=PERIMETER_STATE_DIR={{ state_dir }}
+Environment=PYTHONDONTWRITEBYTECODE=1
+# mcp-grafana endpoint (the cluster side of OBS-11), e.g. https://mcp-grafana.<your domain>/mcp
+Environment=PERIMETER_BOT_GRAFANA_MCP_URL={{ grafana_mcp_url }}
+
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=perimeter-discord
+
+Restart=on-failure
+RestartSec=30
+
+PrivateTmp=true
+NoNewPrivileges=true
+ProtectSystem=strict
+ReadWritePaths={{ state_dir }}/state
+
+[Install]
+WantedBy=multi-user.target

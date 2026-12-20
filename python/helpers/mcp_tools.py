@@ -48,7 +48,7 @@ def _log_lines(since: float) -> list[dict]:
                 ts = time.mktime(time.strptime(d["ts"][:19], "%Y-%m-%dT%H:%M:%S")) - time.timezone
             except (ValueError, KeyError):
                 continue
-            if ts >= since:
+            if ts >= since and d.get("component") != "MCP":  # not our own call log
                 d["message"] = redact(d.get("message", ""))
                 out.append(d)
     return out

@@ -1,0 +1,4 @@
+# perimeter-discord (OBS-12) runs on its own Python 3.12 venv: the current anthropic SDK needs 3.10+,
+# Perimeter itself runs on the system 3.9.
+anthropic[mcp]>=2.23,<3
+redis>=5,<7
