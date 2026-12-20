@@ -204,6 +204,8 @@ class Config:
     )
     # Bearer token Prometheus sends to GET /api/sd/hosts (unset = endpoint answers 503).
     SD_TOKEN: str = field(default_factory=lambda: os.getenv("PERIMETER_SD_TOKEN", ""))
+    # MCP endpoint: one bearer token per client, "name:token,name:token" (empty = /mcp refuses everyone)
+    MCP_TOKENS: str = field(default_factory=lambda: os.getenv("PERIMETER_MCP_TOKENS", ""))
     DISCORD_WEBHOOK_URL: str = field(
         default_factory=lambda: os.getenv("PERIMETER_DISCORD_WEBHOOK_URL", "")
     )

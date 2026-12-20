@@ -142,6 +142,9 @@ def create_app() -> Flask:
     from routes.sd_bp import sd_bp          # Prometheus service discovery (token-gated)
     app.register_blueprint(sd_bp)
 
+    from routes.mcp_bp import mcp_bp
+    app.register_blueprint(mcp_bp)        # Always — read-only MCP (OBS-11); refuses all until PERIMETER_MCP_TOKENS is set
+
     return app
 
 
