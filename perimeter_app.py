@@ -144,6 +144,8 @@ def create_app() -> Flask:
 
     from routes.mcp_bp import mcp_bp
     app.register_blueprint(mcp_bp)        # Always — read-only MCP (OBS-11); refuses all until PERIMETER_MCP_TOKENS is set
+    from routes.runbooks_bp import runbooks_bp
+    app.register_blueprint(runbooks_bp)   # Always — OBS-13 runbooks; refuses all until PERIMETER_RUNBOOK_TOKEN is set
 
     return app
 

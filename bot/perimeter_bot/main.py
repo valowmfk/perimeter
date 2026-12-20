@@ -17,9 +17,11 @@ import time
 from dataclasses import asdict
 from pathlib import Path
 
+import httpx2
 import redis
 
-from . import triage
+from . import gateway, triage
+from .runbooks import Runbooks
 from .discord_rest import Discord
 from .incidents import Incident, fold
 
@@ -69,8 +71,9 @@ def _names(alerts: list[dict]) -> str:
 
 
 class Bot:
-    def __init__(self, discord: Discord, store: Store, channels: dict[str, str], triage_fn):
+    def __init__(self, discord: Discord, store: Store, channels: dict[str, str], triage_fn, runbooks=None):
         self.discord, self.store, self.channels, self.triage_fn = discord, store, channels, triage_fn
+        self.runbooks = runbooks  # OBS-13 buttons; None = off
 
     def _thread_for(self, inc: Incident, alerts: list[dict]) -> None:
         """Thread under Alertmanager's own message (found by its fp: tags), else under ours."""
@@ -99,7 +102,7 @@ class Bot:
     def handle(self, group: dict) -> None:
         row_id, inc = self.store.open_incident(group["groupKey"])
         inc, actions = fold(inc, group, time.time())
-        if inc is None or not actions:
+        if inc is None:
             return
         for kind, alerts in actions:
             if kind == "triage":
@@ -114,7 +117,16 @@ class Bot:
                 mins = int((time.time() - inc.opened) / 60)
                 self.discord.post(inc.thread_id, f"All clear: resolved after {mins // 60}h {mins % 60}m.")
                 self.discord.archive(inc.thread_id)
-        self.store.save(row_id, inc)
+        if actions:
+            row_id = self.store.save(row_id, inc)
+        if self.runbooks and row_id is not None and inc.thread_id and not inc.closed:
+            # Every delivery, repeats included: an expired or failed proposal is offered again on the next repeat
+            open_fps = inc.seen - inc.resolved
+            try:
+                self.runbooks.offer(row_id, inc.thread_id, [a for a in group.get("alerts", [])
+                                                            if a.get("fingerprint") in open_fps])
+            except Exception:
+                log.exception("runbook offer failed for %s", inc.group_key)
 
 
 def main() -> None:
@@ -125,10 +137,22 @@ def main() -> None:
     state = Path(env.get("PERIMETER_STATE_DIR", "/var/lib/perimeter"))
     servers = {"perimeter": ("http://127.0.0.1:8080/mcp", env["PERIMETER_BOT_MCP_TOKEN"]),
                "grafana": (env["PERIMETER_BOT_GRAFANA_MCP_URL"], env["PERIMETER_BOT_GRAFANA_TOKEN"])}
-    bot = Bot(Discord(env["PERIMETER_DISCORD_BOT_TOKEN"]), Store(state / "state" / "discord_bot.db"),
+    db = state / "state" / "discord_bot.db"
+    store = Store(db)
+    runbooks = None
+    if env.get("PERIMETER_RUNBOOK_TOKEN") and env.get("PERIMETER_DISCORD_APPROVER_ID"):
+        perimeter = httpx2.Client(base_url="http://127.0.0.1:8080", timeout=30,
+                                  headers={"Authorization": f"Bearer {env['PERIMETER_RUNBOOK_TOKEN']}"})
+        runbooks = Runbooks(db, Discord(env["PERIMETER_DISCORD_BOT_TOKEN"]), env["PERIMETER_DISCORD_APPROVER_ID"],
+                            perimeter, enabled=env.get("PERIMETER_RUNBOOKS_ENABLED", "1") == "1")
+        gateway.start(env["PERIMETER_DISCORD_BOT_TOKEN"], runbooks.on_click)
+    else:
+        log.info("runbook buttons off (PERIMETER_RUNBOOK_TOKEN / PERIMETER_DISCORD_APPROVER_ID not set)")
+    bot = Bot(Discord(env["PERIMETER_DISCORD_BOT_TOKEN"]), store,
               {"critical": env["PERIMETER_DISCORD_CHANNEL_CRITICAL"], "warning": env["PERIMETER_DISCORD_CHANNEL_WARNING"]},
               lambda alerts, group, followup: asyncio.run(
-                  triage.run(alerts, group, servers, env["PERIMETER_BOT_ANTHROPIC_API_KEY"], followup)))
+                  triage.run(alerts, group, servers, env["PERIMETER_BOT_ANTHROPIC_API_KEY"], followup)),
+              runbooks)
     r = redis.Redis.from_url(env.get("REDIS_URL", "redis://localhost:6379/0"))
     log.info("perimeter-discord up; waiting on %s", INTAKE_KEY)
     while True:

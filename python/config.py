@@ -208,6 +208,11 @@ class Config:
     AM_INTAKE_TOKEN: str = field(default_factory=lambda: os.getenv("PERIMETER_AM_INTAKE_TOKEN", ""))
     # MCP endpoint: one bearer token per client, "name:token,name:token" (empty = /mcp refuses everyone)
     MCP_TOKENS: str = field(default_factory=lambda: os.getenv("PERIMETER_MCP_TOKENS", ""))
+    # OBS-13 runbooks: the bot's bearer token for POST /api/runbooks/run (empty = 503), the one Discord
+    # user ID allowed to approve, and a kill switch ("0" refuses every run; the bot then hides buttons).
+    RUNBOOK_TOKEN: str = field(default_factory=lambda: os.getenv("PERIMETER_RUNBOOK_TOKEN", ""))
+    DISCORD_APPROVER_ID: str = field(default_factory=lambda: os.getenv("PERIMETER_DISCORD_APPROVER_ID", ""))
+    RUNBOOKS_ENABLED: bool = field(default_factory=lambda: os.getenv("PERIMETER_RUNBOOKS_ENABLED", "1") == "1")
     DISCORD_WEBHOOK_URL: str = field(
         default_factory=lambda: os.getenv("PERIMETER_DISCORD_WEBHOOK_URL", "")
     )

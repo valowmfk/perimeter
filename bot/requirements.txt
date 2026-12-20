@@ -2,3 +2,4 @@
 # Perimeter itself runs on the system 3.9.
 anthropic[mcp]>=2.23,<3
 redis>=5,<7
+websockets>=14,<16  # Gateway, only for OBS-13 button clicks

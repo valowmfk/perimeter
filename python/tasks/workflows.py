@@ -506,6 +506,23 @@ def cert_sync(self):
     return _run_subprocess(self, cmd, root_dir, command_label="cert sync")
 
 
+@celery.task(name="perimeter.run_runbook", soft_time_limit=840, time_limit=870)  # under the lock TTL (900s)
+def run_runbook(runbook, vm, proposal_id, approved_by, lock_token):
+    """OBS-13: one approved runbook (routes/runbooks_bp.py reserved it). Never raises: a failed fix
+    is a result for the Discord thread, not a PerimeterJobFailed alert."""
+    from helpers import runbooks
+    from routes.audit import audit_log
+    try:
+        result = runbooks.ACTIONS[runbook](vm)
+    except Exception as e:
+        result = {"ok": False, "detail": f"{type(e).__name__}: {e}"}
+    finally:
+        runbooks.release(lock_token)
+    audit_log("runbook_ok" if result["ok"] else "runbook_failed", f"{runbook}:{vm or '-'}",
+              f"proposal={proposal_id} {result['detail'][:500]}", user=f"discord:{approved_by}")
+    return result
+
+
 # ── Fleet Orchestrator ───────────────────────────────────
 
 @celery.task(bind=True, name="perimeter.run_fleet",

@@ -1,5 +1,5 @@
 """
-The few Discord REST calls the bot needs (no Gateway: intake and triage only post).
+The few Discord REST calls the bot needs (button clicks arrive over the Gateway, gateway.py).
 Bot permissions: View Channel, Read Message History, Send Messages, Create Public Threads,
 Send Messages in Threads. Nothing that edits or deletes other people's messages.
 """
@@ -60,3 +60,15 @@ class Discord:
 
     def archive(self, thread_id: str) -> None:
         self._call("PATCH", f"/channels/{thread_id}", json={"archived": True})
+
+    def post_buttons(self, channel_id: str, text: str, buttons: list[tuple[str, str, int]]) -> str:
+        """One message with a row of buttons: (custom_id, label, style 1=primary 2=secondary 4=danger)."""
+        row = {"type": 1, "components": [{"type": 2, "custom_id": c, "label": l, "style": s} for c, l, s in buttons]}
+        msg = self._call("POST", f"/channels/{channel_id}/messages",
+                         json={"content": text[:MAX_LEN], "components": [row], "allowed_mentions": {"parse": []}})
+        return msg["id"]
+
+    def answer(self, interaction: dict, kind: int, data: dict) -> None:
+        """Interaction callback (within 3s of the click): 4 = reply, 7 = update the clicked message."""
+        self._call("POST", f"/interactions/{interaction['id']}/{interaction['token']}/callback",
+                   json={"type": kind, "data": {"allowed_mentions": {"parse": []}, **data}})

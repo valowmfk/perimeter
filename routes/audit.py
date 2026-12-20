@@ -16,7 +16,7 @@ from threading import Thread
 from typing import Optional
 
 import requests as _requests
-from flask import request
+from flask import has_request_context, request
 
 from config import cfg
 
@@ -68,20 +68,19 @@ def _push_to_loki(entry: dict) -> None:
         pass  # best-effort — stdout fallback already happened
 
 
-def audit_log(action: str, target: str, detail: Optional[str] = None) -> None:
-    """Record an audit event. Call from route handlers for destructive actions.
-    No-op if the audit feature is disabled."""
+def audit_log(action: str, target: str, detail: Optional[str] = None, user: Optional[str] = None) -> None:
+    """Record an audit event. Call from route handlers for destructive actions; a Celery task
+    (no request) passes `user` itself. No-op if the audit feature is disabled."""
     if not cfg.FEATURES.get("audit", True):
         return
-    import sys
-    sys.path.insert(0, "") if False else None  # no-op, axapi already on path
-
+    in_request = has_request_context()
     entry = {
         "ts": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
         "action": action,
-        "user": _get_user(),
-        "source_ip": _get_source_ip(),
-        "peer": request.remote_addr or "unknown",  # the TCP source; headers above are client-supplied
+        "user": user or (_get_user() if in_request else "worker"),
+        "source_ip": _get_source_ip() if in_request else "worker",
+        # the TCP source; headers above are client-supplied
+        "peer": (request.remote_addr or "unknown") if in_request else "worker",
         "target": target,
     }
     if detail:
