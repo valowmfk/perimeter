@@ -133,13 +133,8 @@ def vyos_bootstrap(dhcp_ip: str, static_ip_cidr: str, gateway: str, ssh_user: st
                 "vbash", "-s",
             ],
             input=vyos_script,
-            capture_output=True, text=True, timeout=60,
+            text=True, timeout=60,  # output goes straight to the job stream (qlog would escape its newlines)
         )
-
-        if result.stdout.strip():
-            qlog(COMPONENT, f"Bootstrap stdout: {result.stdout.strip()}")
-        if result.stderr.strip():
-            qlog(COMPONENT, f"Bootstrap stderr: {result.stderr.strip()}")
 
         if result.returncode != 0:
             qlog_error(COMPONENT, f"VyOS bootstrap phase 1 failed (rc={result.returncode})")
@@ -181,13 +176,8 @@ def vyos_bootstrap(dhcp_ip: str, static_ip_cidr: str, gateway: str, ssh_user: st
                 "vbash", "-s",
             ],
             input=dhcp_cleanup,
-            capture_output=True, text=True, timeout=30,
+            text=True, timeout=30,  # output goes straight to the job stream (qlog would escape its newlines)
         )
-
-        if result2.stdout.strip():
-            qlog(COMPONENT, f"Phase 2 stdout: {result2.stdout.strip()}")
-        if result2.stderr.strip():
-            qlog(COMPONENT, f"Phase 2 stderr: {result2.stderr.strip()}")
 
         if result2.returncode == 0:
             qlog_success(COMPONENT, "DHCP removed, static-only configuration saved")

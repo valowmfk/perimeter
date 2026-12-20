@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import subprocess
+import sys
 from pathlib import Path
 from typing import Any, Dict, Optional
 
@@ -46,7 +47,9 @@ def terraform_init(tf_dir: Path, component: str) -> int:
         text=True,
     )
     if proc.returncode != 0:
-        qlog_error(component, f"Terraform init failed:\n{proc.stderr}")
+        # Raw to the job stream (stderr is merged into it); qlog would escape the newlines into one line
+        sys.stderr.write(proc.stderr)
+        qlog_error(component, "Terraform init failed (output above)")
     else:
         qlog_success(component, "Terraform init completed.")
     return proc.returncode

@@ -64,18 +64,12 @@ def run_terraform_destroy(vm_type: str, hostname: str) -> int:
 
     qlog(COMPONENT, f"Running terraform destroy for {hostname} in {vm_type} workspace (target={target})...")
 
+    # Not captured: Terraform writes straight to the job stream, like terraform_apply.
+    # (Through qlog its newlines and colours would be escaped into one \x0a line.)
     result = subprocess.run(
         ["terraform", "destroy", "-auto-approve", f"-target={target}"],
         cwd=str(tf_dir),
-        capture_output=True,
-        text=True,
     )
-
-    # Stream output
-    if result.stdout:
-        qlog(COMPONENT, result.stdout.rstrip())
-    if result.stderr:
-        qlog_warning(COMPONENT, result.stderr.rstrip())
 
     if result.returncode != 0:
         qlog_error(COMPONENT, f"Terraform destroy failed for {hostname}")
