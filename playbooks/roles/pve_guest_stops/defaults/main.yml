@@ -1,0 +1,5 @@
+---
+# perimeter_guest_stop_unexpected for stopped guests on a PVE node, from its own journal. Read-only.
+pve_guest_stops_textfile_dir: /var/lib/alloy/textfile
+pve_guest_stops_script_dir: /usr/local/libexec/pve-guest-stops
+pve_guest_stops_ignore_ids: "{{ vzdump_ignore_ids | default([]) }}"   # same never-report list as vzdump

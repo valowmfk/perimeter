@@ -1,0 +1,9 @@
+---
+# OBS-13: was a stopped guest's stop clean? qmeventd -v (logs "<vmid>: executing cleanup (graceful: N, ...)"
+# per QEMU exit) + a read-only collector -> guest_stops.prom in Alloy's textfile dir. Needs Alloy first.
+#   ansible-playbook -i <state>/inventories/inventory.yml playbooks/deploy-pve-guest-stops.yml
+- name: Deploy guest stop metrics
+  hosts: hypervisors
+  become: true
+  roles:
+    - pve_guest_stops

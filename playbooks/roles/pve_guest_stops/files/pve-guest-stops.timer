@@ -1,0 +1,10 @@
+# Managed by Perimeter (Ansible role "pve_guest_stops")
+[Unit]
+Description=Guest stop metrics every minute
+
+[Timer]
+OnBootSec=1min
+OnUnitActiveSec=1min
+
+[Install]
+WantedBy=timers.target

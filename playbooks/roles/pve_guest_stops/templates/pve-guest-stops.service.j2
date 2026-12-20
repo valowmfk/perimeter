@@ -1,0 +1,9 @@
+# Managed by Perimeter (Ansible role "pve_guest_stops")
+[Unit]
+Description=Guest stop metrics for Prometheus (read-only)
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 {{ pve_guest_stops_script_dir }}/pve-guest-stops.py {{ pve_guest_stops_textfile_dir }} {{ pve_guest_stops_ignore_ids | join(" ") }}
+Nice=10
+TimeoutStartSec=2min
