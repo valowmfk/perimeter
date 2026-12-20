@@ -105,6 +105,28 @@
     state: directory
     mode: "0755"
 
+# ── Perimeter's job log (only on the host that runs Perimeter) ──────────────
+- name: Is this a Perimeter host?
+  ansible.builtin.stat:
+    path: "{{ alloy_perimeter_log }}"
+  register: alloy_perimeter_log_stat
+
+# The state dir is 0750 (it holds DBs and certs): grant traverse only, no listing or reading.
+- name: Let alloy traverse the Perimeter state dir
+  ansible.posix.acl:
+    path: "{{ alloy_perimeter_log | dirname | dirname }}"
+    entity: alloy
+    etype: user
+    permissions: x
+    state: present
+  when: alloy_perimeter_log_stat.stat.exists
+
+- name: alloy can read the Perimeter log
+  ansible.builtin.command: test -r {{ alloy_perimeter_log }}
+  become_user: alloy
+  changed_when: false
+  when: alloy_perimeter_log_stat.stat.exists
+
 # ── Listen on all interfaces (package default is 127.0.0.1) ─────────────────
 - name: Read the package's environment file
   ansible.builtin.slurp:

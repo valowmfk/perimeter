@@ -66,6 +66,7 @@ loki.source.journal "default" {
   labels        = {
     job  = "journal",
     host = "{{ alloy_host_label }}",
+    vm   = "{{ alloy_vm_label }}",
   }
 }
 
@@ -95,6 +96,66 @@ loki.process "journal" {
 {% endraw %}
 }
 
+{% if alloy_perimeter_log_stat.stat.exists | default(false) %}
+// Perimeter's own JSON job log (web, worker and workflow subprocesses share one file)
+local.file_match "perimeter" {
+  path_targets = [{
+    __path__ = "{{ alloy_perimeter_log }}",
+    job      = "perimeter",
+    host     = "{{ alloy_host_label }}",
+    vm       = "{{ alloy_vm_label }}",
+  }]
+}
+
+// Follows the path across RotatingFileHandler renames; positions persist, and a first start skips the backlog.
+loki.source.file "perimeter" {
+  targets       = local.file_match.perimeter.targets
+  forward_to    = [loki.process.perimeter.receiver]
+  tail_from_end = true
+}
+
+loki.process "perimeter" {
+  forward_to = [loki.write.default.receiver]
+{% raw %}
+  // Redact secrets if a message ever carries one (none do today: only words like "token acquired")
+  stage.replace {
+    expression = "(?i)(?:password|passwd|token|secret|api[_-]?key)\\\\?\"?\\s*[=:]\\s*\\\\?\"?([^\\s\"',\\\\]+)"
+    replace    = "<redacted>"
+  }
+  stage.replace {
+    expression = "(?i)(?:bearer\\s+|discord(?:app)?\\.com/api/webhooks/)([^\\s\"\\\\]+)"
+    replace    = "<redacted>"
+  }
+  stage.replace {
+    expression = "(gh[pousr]_[A-Za-z0-9]{20,}|github_pat_\\w{20,}|AGE-SECRET-KEY-[A-Z0-9]+)"
+    replace    = "<redacted>"
+  }
+  stage.json {
+    expressions = { ts = "", lvl = "level", component = "", correlation_id = "" }
+  }
+  stage.timestamp {
+    source = "ts"
+    format = "RFC3339Nano"
+  }
+  // Python level names -> journald spelling, same as the container stage
+  stage.template {
+    source   = "lvl"
+    template = "{{ $v := ToLower .Value }}{{ if eq $v \"\" }}unknown{{ else if eq $v \"critical\" }}crit{{ else if eq $v \"error\" }}err{{ else if eq $v \"warn\" }}warning{{ else }}{{ $v }}{{ end }}"
+  }
+  stage.labels {
+    values = { level = "lvl", component = "" }
+  }
+  // One value per job: structured metadata, never a label
+  stage.structured_metadata {
+    values = { correlation_id = "" }
+  }
+  stage.label_drop {
+    values = ["filename"]
+  }
+{% endraw %}
+}
+
+{% endif %}
 loki.write "default" {
   endpoint {
     url = "{{ alloy_loki_url }}"

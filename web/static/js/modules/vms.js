@@ -1,6 +1,6 @@
 // VM list, create, destroy, protect, bridges, hostname
 
-import { escapeHtml, showToast, getConfig, setRailAttention } from '../utils/dom.js';
+import { escapeHtml, showToast, getConfig, setRailAttention, markStreamActivity } from '../utils/dom.js';
 import { ansiToHtml } from '../utils/ansi.js';
 import { confirmModal } from '../utils/modal.js';
 import { validateSubnetIp } from '../utils/validation.js';
@@ -61,20 +61,30 @@ function streamTask(streamUrl, termEl, onComplete) {
      * Calls onComplete() when the task finishes.
      */
     const evtSource = new EventSource(streamUrl);
+    // Only the main Live Stream has the dot/empty-state chrome; fleet log panels don't.
+    const isMain = termEl.id === 'terminalLog';
+    let lines = 0;
+    const settle = () => {
+        const dot = document.getElementById('streamLiveDot');
+        if (isMain && dot) dot.classList.remove('streaming');
+    };
 
     evtSource.onmessage = (event) => {
         const line = event.data;
         if (line === '__COMPLETE__') {
             evtSource.close();
+            settle();
             if (onComplete) onComplete();
             return;
         }
         termEl.innerHTML += ansiToHtml(line + '\n');
         termEl.scrollTop = termEl.scrollHeight;
+        if (isMain) markStreamActivity(termEl, line.includes('✖') || line.includes('fatal:'), ++lines);
     };
 
     evtSource.onerror = () => {
         evtSource.close();
+        settle();
         termEl.innerHTML += ansiToHtml('[PERIMETER] Stream connection lost\n');
         if (onComplete) onComplete();
     };

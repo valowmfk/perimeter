@@ -46,15 +46,25 @@ export function showToast(message) {
     setTimeout(() => toast.classList.remove("show"), 2000);
 }
 
+// Live stream chrome: hide the empty state, light the dot, update the line count.
+// Shared by appendLogLine and the SSE job stream, which writes ANSI HTML directly.
+export function markStreamActivity(output, failed, lines) {
+    const terminal = output.closest('.terminal');
+    if (terminal) terminal.classList.add('has-output');
+    const dot = document.getElementById('streamLiveDot');
+    if (dot) dot.className = failed ? 'terminal-live failed' : 'terminal-live streaming';
+    const count = document.getElementById('streamLineCount');
+    if (count) count.textContent = lines + ' lines';
+    const status = document.getElementById('streamStatus');
+    if (status) status.innerHTML = (failed ? '● last line errored' : '● streaming') + ' · ' + lines + ' lines';
+}
+
 export function appendLogLine(line) {
     const output = document.getElementById("terminalLog");
     if (!output) {
         console.error("terminalLog element not found");
         return;
     }
-
-    const terminal = output.closest('.terminal');
-    if (terminal && !terminal.classList.contains('has-output')) terminal.classList.add('has-output');
 
     // Follow-tail: only auto-scroll if the operator is already near the bottom.
     // If they've scrolled up to read something, don't yank them — flag new output.
@@ -81,14 +91,7 @@ export function appendLogLine(line) {
     // Scrollback cap (~5000 lines; each line = span + br) to bound DOM growth.
     while (output.childNodes.length > 10000) output.removeChild(output.firstChild);
 
-    // Live dot + footer + line count
-    const dot = document.getElementById('streamLiveDot');
-    if (dot) dot.className = failed ? 'terminal-live failed' : 'terminal-live streaming';
-    const lines = output.childElementCount;
-    const count = document.getElementById('streamLineCount');
-    if (count) count.textContent = lines + ' lines';
-    const status = document.getElementById('streamStatus');
-    if (status) status.innerHTML = (failed ? '● last line errored' : '● streaming') + ' · ' + lines + ' lines';
+    markStreamActivity(output, failed, output.childElementCount);
 
     const pill = document.getElementById('jumpLivePill');
     if (atBottom) {

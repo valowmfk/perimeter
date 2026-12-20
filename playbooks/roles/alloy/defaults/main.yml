@@ -19,5 +19,10 @@ alloy_loki_user: alloy
 
 # The host label in Loki: the VM's FQDN (inventory names are FQDNs).
 alloy_host_label: "{{ inventory_hostname }}"
+# The vm label: joins Loki to Prometheus. /api/sd/hosts matches hosts to the inventory by short name, so this equals its vm.
+alloy_vm_label: "{{ inventory_hostname_short }}"
 
 alloy_textfile_dir: /var/lib/alloy/textfile
+
+# Perimeter's JSON job log: shipped to Loki (job="perimeter") only on hosts where this file exists.
+alloy_perimeter_log: /var/lib/perimeter/logs/perimeter.log
