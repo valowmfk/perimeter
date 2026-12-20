@@ -80,6 +80,23 @@ function getJson(url) {
     return fetch(url).then(r => r.json().then(d => { if (!r.ok) throw new Error(d.error || `HTTP ${r.status}`); return d; }));
 }
 
+// OBS-14 handoffs: read-only. Text is escaped and shown raw (never rendered as markdown/HTML).
+function renderHandoffs(d) {
+    const when = (t) => t ? new Date(t * 1000).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) : '—';
+    const row = (h) => `<tr>
+        <td>${h.id}</td><td>${escapeHtml(h.from)} → ${escapeHtml(h.to)}</td><td>${escapeHtml(h.topic)}</td>
+        <td><details><summary>${escapeHtml(h.title)}</summary><pre class="handoff-body">${escapeHtml(h.body)}</pre>`
+        + (h.refs.length ? `<div class="q-summary-line">refs: ${h.refs.map(escapeHtml).join(', ')}</div>` : '')
+        + (h.reply_to ? `<div class="q-summary-line">reply to #${h.reply_to}</div>` : '')
+        + (h.status === 'acked' ? `<div class="q-summary-line">ack (${escapeHtml(when(h.acked_at))}): ${escapeHtml(h.ack_note || '')}</div>` : '')
+        + `</details></td>
+        <td><span class="q-badge ${h.status === 'open' ? 'q-badge-yellow' : 'q-badge-green'}">${h.status}</span></td>
+        <td>${escapeHtml(when(h.created_at))}</td></tr>`;
+    $('handoffOpen').textContent = `${d.open.length} open`;
+    $('handoffOpen').className = `q-badge ${d.open.length ? 'q-badge-yellow' : 'q-badge-grey'}`;
+    $('handoffRows').innerHTML = [...d.open, ...d.acked].map(row).join('') || '<tr><td colspan="6">No handoffs yet.</td></tr>';
+}
+
 let _shown = null;  // generated_at of the latest brief on screen
 
 export function loadBrief() {
@@ -91,6 +108,7 @@ export function loadBrief() {
             $('briefMeta').textContent = e.message;
         });
     getJson('/api/brief/history').then(renderHistory).catch(() => {});
+    getJson('/api/handoffs').then(renderHandoffs).catch(() => {});
 }
 
 export function openBrief(el) {

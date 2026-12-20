@@ -5,6 +5,7 @@ GET  /api/brief/latest          newest record (+ age_hours); 404 until qbrain ha
 GET  /api/brief/history         past runs, newest first (summary fields)
 GET  /api/brief/<ts>            one past run
 POST /api/brief/run             start qbrain.service (oneshot; a double click is a no-op)
+GET  /api/handoffs              OBS-14 agent handoffs: all open, then the newest acked (read-only)
 """
 
 from flask import Blueprint, jsonify
@@ -38,3 +39,9 @@ def api_brief_run():
     ok, msg = brief.start_run()
     audit_log("brief_run", "qbrain.service", msg)
     return jsonify({"ok": True}) if ok else api_error(f"could not start qbrain: {msg}", 500)
+
+
+@brief_bp.route("/api/handoffs")
+def api_handoffs():
+    from helpers import handoffs
+    return jsonify(handoffs.for_brief())

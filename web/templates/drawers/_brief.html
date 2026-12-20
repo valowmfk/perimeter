@@ -43,6 +43,16 @@
                             </div>
 
                             <div class="q-panel">
+                                <h2>Handoffs <span id="handoffOpen" class="q-badge q-badge-grey">0 open</span></h2>
+                                <div class="q-divider"></div>
+                                <p class="q-summary-line">Messages between the agents (q, perimeter), not commands. Open first.</p>
+                                <table class="q-table">
+                                    <thead><tr><th>#</th><th>From → To</th><th>Topic</th><th>Title</th><th>Status</th><th>Posted</th></tr></thead>
+                                    <tbody id="handoffRows"></tbody>
+                                </table>
+                            </div>
+
+                            <div class="q-panel">
                                 <h2>History</h2>
                                 <div class="q-divider"></div>
                                 <table class="q-table">

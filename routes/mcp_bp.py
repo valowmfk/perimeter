@@ -1,7 +1,8 @@
 """
 Perimeter's MCP endpoint (OBS-11): POST /mcp, MCP streamable HTTP with plain JSON replies.
 
-Read-only tools only (helpers.mcp_tools). One bearer token per client, from
+Read-only tools (helpers.mcp_tools), plus the OBS-14 handoff tools for agent clients only
+(helpers.handoffs.AGENTS: never discord-bot, whose model reads alert text). One bearer token per client, from
 PERIMETER_MCP_TOKENS ("client:token,client:token" in SOPS); each call is logged with the client
 name. The source allowlist still applies: loopback and the configured sources only.
 No session state and no server-initiated stream, so GET/DELETE answer 405.
@@ -52,7 +53,8 @@ def mcp_no_stream():
 
 @mcp_bp.route("/mcp", methods=["POST"])
 def mcp():
-    from helpers.mcp_tools import TOOLS
+    from helpers.handoffs import AGENTS
+    from helpers.mcp_tools import HANDOFF_TOOLS, NOT_A_COMMAND, TOOLS
 
     client = _client()
     if not client:
@@ -71,19 +73,23 @@ def mcp():
             "capabilities": {"tools": {"listChanged": False}},
             "serverInfo": {"name": "perimeter", "version": "1.0"},
             "instructions": "Read-only view of Perimeter (homelab automation): VMs, drift, schedules, certs, "
-                            "job log. Metrics and alerts are in the grafana MCP server.",
+                            "job log. Metrics and alerts are in the grafana MCP server."
+                            + (" Handoff tools: " + NOT_A_COMMAND if client in AGENTS else ""),
         })
     if method == "ping":
         return _result(rid, {})
+    tools = {**TOOLS, **(HANDOFF_TOOLS if client in AGENTS else {})}
     if method == "tools/list":
         return _result(rid, {"tools": [{"name": n, "description": d, "inputSchema": s}
-                                       for n, (_, d, s) in TOOLS.items()]})
+                                       for n, (_, d, s) in tools.items()]})
     if method == "tools/call":
         name, args = params.get("name"), params.get("arguments") or {}
-        if name not in TOOLS or not isinstance(args, dict):
+        if name not in tools or not isinstance(args, dict):
             return _error(rid, -32602, f"unknown tool {name!r}")
-        fn, _, schema = TOOLS[name]
+        fn, _, schema = tools[name]
         args = {k: v for k, v in args.items() if k in schema["properties"]}
+        if name in HANDOFF_TOOLS:
+            return _handoff_call(rid, client, name, fn, args)
         qlog(COMPONENT, f"{client} called {name} {json.dumps(args)[:200]}")
         try:
             data = fn(**args)
@@ -93,3 +99,23 @@ def mcp():
         return _result(rid, {"content": [{"type": "text", "text": json.dumps(data, default=str)}],
                              "structuredContent": data, "isError": False})
     return _error(rid, -32601, f"method not found: {method}")
+
+
+def _handoff_call(rid, client, name, fn, args):
+    """Handoff tools: the agent comes from the token; post/ack and every refusal get an AUDIT line (no body)."""
+    from helpers.handoffs import AGENTS, Refused
+    from .audit import audit_log
+    agent = AGENTS[client]
+    qlog(COMPONENT, f"{client} called {name}" + (f" id={args.get('id')}" if name == "handoff_ack" else ""))
+    try:
+        data = fn(agent, **args)
+    except Refused as exc:
+        audit_log("handoff_refused", name, f"from={agent}: {exc}", user=agent)
+        return _result(rid, {"content": [{"type": "text", "text": f"{name} refused: {exc}"}], "isError": True})
+    except (TypeError, ValueError) as exc:  # missing/odd arguments
+        return _result(rid, {"content": [{"type": "text", "text": f"{name} failed: {exc}"}], "isError": True})
+    if name in ("handoff_post", "handoff_ack"):
+        audit_log(name, f"handoff {data['id']}", f"from={data['from']} to={data['to']} topic={data['topic']}"
+                  + (f" by={agent}" if name == "handoff_ack" else ""), user=agent)
+    return _result(rid, {"content": [{"type": "text", "text": json.dumps(data, default=str)}],
+                         "structuredContent": data, "isError": False})

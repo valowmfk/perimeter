@@ -2452,6 +2452,7 @@ code {
 .brief-list { margin: 6px 0 12px; padding-left: 18px; line-height: 1.5; }
 .brief-none { color: var(--text-muted); list-style: none; margin-left: -18px; }
 .brief-allclear { margin: 0 0 12px; }
+.handoff-body { white-space: pre-wrap; word-break: break-word; max-height: 24em; overflow: auto; margin: 6px 0; font-family: 'IBM Plex Mono', monospace; font-size: 12px; }
 .brief-row { cursor: pointer; }
 .brief-row:hover td, .brief-row:focus td { background: var(--bg-hover, rgba(148,163,184,0.06)); }
 #briefDrawer [hidden] { display: none !important; }
