@@ -13,7 +13,8 @@ can't run Alloy. Bearer-token auth; read-only, no external calls.
 GET /api/sd/probes — blackbox targets (same token). Built from STATE_DIR/coverage.yml, the
 single source of truth for coverage decisions, plus live guest state from Proxmox: ICMP for
 running guests whose bucket is monitored or adopt, plus every static host; DNS for the
-hosts listed under dns. Excluded/unknown guests and stopped guests get no probes.
+hosts listed under dns. Excluded/unknown guests and stopped guests get no probes. URLs under
+http: (OBS-16 Checks page) become probe="http" groups, labels vm=<name>, kind=service, severity.
 """
 
 import hmac
@@ -97,6 +98,7 @@ def sd_targets() -> list:
 BUCKETS = {"monitored", "adopt", "excluded", "unknown"}
 METHODS = {"alloy", "node-exporter", "snmp", "probe", "none"}
 PROBED = {"monitored", "adopt"}
+SEVERITIES = {"warning", "critical"}
 
 
 def load_coverage(path=None) -> dict:
@@ -107,7 +109,7 @@ def load_coverage(path=None) -> dict:
         with open(path or cfg.COVERAGE_FILE) as f:
             doc = YAML(typ="safe").load(f) or {}
     except FileNotFoundError:
-        return {"guests": {}, "static": [], "dns": [], "ignore": set()}
+        return {"guests": {}, "static": [], "dns": [], "http": [], "ignore": set()}
     guests = {int(k): dict(v) for k, v in (doc.get("guests") or {}).items()}
     for vmid, g in guests.items():
         if g.get("bucket") not in BUCKETS or g.get("method", "none") not in METHODS:
@@ -118,11 +120,25 @@ def load_coverage(path=None) -> dict:
     for h in static:
         if not (h.get("name") and h.get("address")) or h.get("method") not in METHODS:
             raise ValueError(f"coverage.yml static host: needs name, address and a valid method: {h}")
+        if h.get("severity", "warning") not in SEVERITIES:
+            raise ValueError(f"coverage.yml static host {h['name']}: severity must be warning or critical")
+    from helpers.checks import url_problem  # lazy: helpers.checks imports this module
     names = {g["vm"] for g in guests.values() if g.get("vm")} | {h["name"] for h in static}
     dns = list(doc.get("dns") or [])
     if not set(dns) <= names:
         raise ValueError(f"coverage.yml dns: unknown hosts {sorted(set(dns) - names)}")
-    return {"guests": guests, "static": static, "dns": dns, "ignore": {int(i) for i in doc.get("ignore") or []}}
+    http = [dict(c) for c in doc.get("http") or []]
+    for c in http:
+        bad = url_problem(str(c.get("url", "")))
+        if c.get("severity") not in SEVERITIES:
+            bad = "severity must be warning or critical"
+        if not c.get("name") or c["name"] in names:
+            bad = "needs a name that no host or other check uses"
+        if bad:
+            raise ValueError(f"coverage.yml http check {c.get('name')}: {bad}")
+        names.add(c["name"])
+    return {"guests": guests, "static": static, "dns": dns, "http": http,
+            "ignore": {int(i) for i in doc.get("ignore") or []}}
 
 
 def probe_targets(cov: dict, health: dict) -> list:
@@ -137,12 +153,17 @@ def probe_targets(cov: dict, health: dict) -> list:
             labels["proxmox_node"] = health[vmid]["node"]
         hosts.append((g["vm"], g["address"], labels))
     for h in cov["static"]:
-        hosts.append((h["name"], h["address"], {"kind": h.get("kind", ""), "method": h["method"],
-                                                "bucket": h.get("bucket", "unknown")}))
+        labels = {"kind": h.get("kind", ""), "method": h["method"], "bucket": h.get("bucket", "unknown")}
+        if h.get("severity"):
+            labels["severity"] = h["severity"]
+        hosts.append((h["name"], h["address"], labels))
     entries = []
     for name, addr, labels in hosts:
         for probe in ["icmp"] + (["dns"] if name in cov["dns"] else []):
             entries.append({"targets": [addr], "labels": {"vm": name, **labels, "probe": probe}})
+    for c in cov.get("http", []):
+        entries.append({"targets": [c["url"]], "labels": {"vm": c["name"], "kind": "service",
+                                                           "severity": c["severity"], "probe": "http"}})
     return entries
 
 

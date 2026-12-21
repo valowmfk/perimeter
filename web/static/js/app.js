@@ -38,6 +38,7 @@ import { loadUpdatesOverview, checkNodes, refreshArgocd,
          createSchedule, toggleSchedule, deleteSchedule, onSchedFreqChange } from './modules/updates.js';
 import { refreshHeartbeat } from './modules/alerts.js';
 import { loadBrief, openBrief, runBrief } from './modules/brief.js';
+import { loadChecks, addCheck, removeCheck, onCheckTypeChange } from './modules/checks.js';
 
 /* ============================
    Rail View Switching System
@@ -56,6 +57,7 @@ const DRAWERS = [
     { id: 'vipManagerDrawer',            action: 'toggle-vip-manager',  label: 'vThunder',         group: 'Appliances' },
     { id: 'updatesDrawer',               action: 'toggle-updates',      label: 'Updates',          group: 'Operations' },
     { id: 'briefDrawer',                 action: 'toggle-brief',        label: 'Brief',            group: 'Operations' },
+    { id: 'checksDrawer',                action: 'toggle-checks',       label: 'Checks',           group: 'Operations' },
     { id: 'assetsDrawer',                action: 'toggle-assets',       label: 'Active Assets',    group: 'Operations' },
 ];
 
@@ -214,6 +216,10 @@ const ACTION_HANDLERS = {
     'toggle-vip-manager':    () => switchView('vipManagerDrawer'),
     'toggle-updates':        () => { switchView('updatesDrawer'); loadUpdatesOverview(); },
     'toggle-brief':          () => { switchView('briefDrawer'); loadBrief(); },
+    'toggle-checks':         () => { switchView('checksDrawer'); loadChecks(); },
+    // Checks page (OBS-16)
+    'add-check':             addCheck,
+    'remove-check':          (el) => removeCheck(el),
     // Brief page actions (qbrain, read-only; run-now starts the oneshot)
     'brief-run':             runBrief,
     'brief-latest':          loadBrief,
@@ -496,6 +502,9 @@ function bindEvents() {
     if (groupSelect) groupSelect.addEventListener('change', onGroupChange);
 
     // Updates page: group change toggles k3s drain field + lock state
+    const checkType = document.getElementById('checkType');
+    if (checkType) checkType.addEventListener('change', onCheckTypeChange);
+
     const updatesGroupSelect = document.getElementById('updatesGroupSelect');
     if (updatesGroupSelect) updatesGroupSelect.addEventListener('change', onUpdatesGroupChange);
 

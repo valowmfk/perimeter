@@ -159,6 +159,8 @@ class Config:
         "updates": os.getenv("PERIMETER_FEATURE_UPDATES", "0") == "1",
         # Brief page for qbrain (the read-only daily brief); off unless qbrain is installed.
         "brief": os.getenv("PERIMETER_FEATURE_BRIEF", "0") == "1",
+        # Checks page (OBS-16): ping hosts + URLs for /api/sd/probes; only useful with a Prometheus that reads it.
+        "checks": os.getenv("PERIMETER_FEATURE_CHECKS", "0") == "1",
     })
 
     # ── DNS Domain ────────────────────────────────────────────────

@@ -135,6 +135,10 @@ def create_app() -> Flask:
         from routes.brief_bp import brief_bp
         app.register_blueprint(brief_bp)
 
+    if cfg.FEATURES.get("checks", False):
+        from routes.checks_bp import checks_bp
+        app.register_blueprint(checks_bp)
+
     # Alerting dead-man's switch — always mounted; dormant (POST 503s) until its
     # SOPS secrets are set, so no FEATURES flag is needed to gate it.
     from routes.alerts_bp import alerts_bp
