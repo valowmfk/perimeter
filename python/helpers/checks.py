@@ -72,14 +72,39 @@ def _check_common(cov: dict, name: str, severity: str) -> None:
         raise Refused("severity: must be warning or critical")
 
 
+def probe_status() -> tuple[dict, str]:
+    """({(probe, vm): "up"|"down"}, error) from Prometheus' latest probe_success. Anything missing,
+    stale or unreadable is simply absent: the page shows it as unknown, never as up."""
+    if not cfg.PROMETHEUS_URL:
+        return {}, "PERIMETER_PROMETHEUS_URL not set"
+    import requests
+    try:
+        r = requests.get(f"{cfg.PROMETHEUS_URL.rstrip('/')}/api/v1/query", timeout=4,
+                         params={"query": 'probe_success{job=~"probe-icmp|probe-http"}'})
+        r.raise_for_status()
+        rows = r.json()["data"]["result"]
+    except (requests.RequestException, ValueError, KeyError, TypeError) as e:
+        return {}, f"Prometheus unreachable: {type(e).__name__}"
+    out = {}
+    for row in rows:
+        m, v = row.get("metric", {}), row.get("value", [None, None])[1]
+        key = (m.get("probe"), m.get("vm"))
+        if v in ("0", "1") and out.get(key) != "down":  # duplicate series: any failure wins
+            out[key] = "up" if v == "1" else "down"
+    return out, ""
+
+
 def list_checks() -> dict:
     from routes.sd_bp import load_coverage
     cov = load_coverage()
+    status, error = probe_status()
     ping = [{"name": h["name"], "address": h["address"], "severity": h.get("severity", ""),
-             "kind": h.get("kind", ""), "method": h["method"], "editable": h.get("added_by") == MARK}
+             "kind": h.get("kind", ""), "method": h["method"], "editable": h.get("added_by") == MARK,
+             "status": status.get(("icmp", h["name"]), "unknown")}
             for h in cov["static"]]
-    http = [{"name": c["name"], "url": c["url"], "severity": c["severity"], "editable": True} for c in cov["http"]]
-    return {"ping": ping, "http": http}
+    http = [{"name": c["name"], "url": c["url"], "severity": c["severity"], "editable": True,
+             "status": status.get(("http", c["name"]), "unknown")} for c in cov["http"]]
+    return {"ping": ping, "http": http, "status_error": error}
 
 
 def add_ping(name: str, address: str, severity: str) -> dict:

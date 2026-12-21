@@ -6,12 +6,16 @@ import { confirmModal } from '../utils/modal.js';
 
 const $ = (id) => document.getElementById(id);
 
+const LIGHT = { up: ['green', 'up'], down: ['red', 'down'], unknown: ['grey', 'no data'] };
+
 function row(c, type) {
+    const [color, label] = LIGHT[c.status] || LIGHT.unknown;
+    const light = `<span class="q-dot q-dot-lg q-dot-${color}" role="img" aria-label="${label}" title="${label}"></span>`;
     const target = type === 'http' ? c.url : c.address;
     const remove = c.editable
         ? `<button type="button" class="q-mini-btn" data-action="remove-check" data-name="${escapeHtml(c.name)}">Remove</button>`
         : '';
-    return `<tr><td>${escapeHtml(c.name)}</td><td>${type === 'http' ? 'URL' : 'ping'}</td>`
+    return `<tr><td>${light}</td><td>${escapeHtml(c.name)}</td><td>${type === 'http' ? 'URL' : 'ping'}</td>`
          + `<td style="word-break:break-all">${escapeHtml(target)}</td><td>${escapeHtml(c.severity || '—')}</td><td>${remove}</td></tr>`;
 }
 
@@ -21,10 +25,14 @@ export function loadChecks() {
         .then(({ ok, d }) => {
             if (!ok) throw new Error(d.error || 'load failed');
             const rows = d.http.map(c => row(c, 'http')).concat(d.ping.map(c => row(c, 'ping')));
-            $('checksBody').innerHTML = rows.join('') || '<tr><td colspan="5" style="opacity:.6">No checks yet.</td></tr>';
-            $('checksStatus').textContent = `${d.http.length} URL · ${d.ping.length} ping`;
+            $('checksBody').innerHTML = rows.join('') || '<tr><td colspan="6" style="opacity:.6">No checks yet.</td></tr>';
+            const all = d.http.concat(d.ping), down = all.filter(c => c.status === 'down').length;
+            $('checksStatus').textContent = down ? `${down} down` : `${d.http.length} URL · ${d.ping.length} ping`;
+            $('checksStatusMeta').textContent = d.status_error
+                ? `Status unavailable: ${d.status_error}`
+                : `Status as of ${new Date().toLocaleTimeString()} · ${down} down`;
         })
-        .catch(err => { $('checksBody').innerHTML = `<tr><td colspan="5">${escapeHtml(err.message)}</td></tr>`; });
+        .catch(err => { $('checksBody').innerHTML = `<tr><td colspan="6">${escapeHtml(err.message)}</td></tr>`; });
 }
 
 export function onCheckTypeChange() {

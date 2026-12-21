@@ -206,6 +206,8 @@ class Config:
     )
     # Bearer token Prometheus sends to GET /api/sd/hosts (unset = endpoint answers 503).
     SD_TOKEN: str = field(default_factory=lambda: os.getenv("PERIMETER_SD_TOKEN", ""))
+    # Read-only Prometheus HTTP API, for the Checks page's status lights (blank = all unknown)
+    PROMETHEUS_URL: str = field(default_factory=lambda: os.getenv("PERIMETER_PROMETHEUS_URL", ""))
     # Alertmanager's alert receiver for the Discord bot (OBS-12); empty = the endpoint answers 503
     AM_INTAKE_TOKEN: str = field(default_factory=lambda: os.getenv("PERIMETER_AM_INTAKE_TOKEN", ""))
     # MCP endpoint: one bearer token per client, "name:token,name:token" (empty = /mcp refuses everyone)

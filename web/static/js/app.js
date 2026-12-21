@@ -219,6 +219,7 @@ const ACTION_HANDLERS = {
     'toggle-checks':         () => { switchView('checksDrawer'); loadChecks(); },
     // Checks page (OBS-16)
     'add-check':             addCheck,
+    'refresh-checks':        loadChecks,
     'remove-check':          (el) => removeCheck(el),
     // Brief page actions (qbrain, read-only; run-now starts the oneshot)
     'brief-run':             runBrief,

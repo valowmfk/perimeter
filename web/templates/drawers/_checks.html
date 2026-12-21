@@ -46,11 +46,20 @@
                             <div class="q-panel">
                                 <h2>Checks <span style="opacity:.55;font-weight:400">— from coverage.yml</span></h2>
                                 <div class="q-divider"></div>
+                                <div class="q-field-row" style="align-items:center">
+                                    <div id="checksStatusMeta" class="q-summary-line" style="flex:1">Status: not loaded</div>
+                                    <button type="button" class="q-mini-btn" data-action="refresh-checks" title="Refresh status from Prometheus">↻</button>
+                                </div>
                                 <table class="q-table">
-                                    <thead><tr><th>Name</th><th>Type</th><th>Target</th><th>Severity</th><th></th></tr></thead>
-                                    <tbody id="checksBody"><tr><td colspan="5" style="opacity:.6">Loading…</td></tr></tbody>
+                                    <thead><tr><th aria-label="Status"></th><th>Name</th><th>Type</th><th>Target</th><th>Severity</th><th></th></tr></thead>
+                                    <tbody id="checksBody"><tr><td colspan="6" style="opacity:.6">Loading…</td></tr></tbody>
                                 </table>
-                                <p class="q-summary-line" style="opacity:.55;margin-top:10px">Rows without a Remove button are managed by hand in coverage.yml.</p>
+                                <p class="q-summary-line" style="opacity:.55;margin-top:10px">
+                                    <span class="q-dot q-dot-lg q-dot-green"></span> up &nbsp;
+                                    <span class="q-dot q-dot-lg q-dot-red"></span> down &nbsp;
+                                    <span class="q-dot q-dot-lg q-dot-grey"></span> no data (not probed yet, stale, or Prometheus unreachable) —
+                                    the same probe the alerts use. Rows without a Remove button are managed by hand in coverage.yml.
+                                </p>
                             </div>
                         </div>
                         </div>
