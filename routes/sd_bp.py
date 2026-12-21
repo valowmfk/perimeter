@@ -132,8 +132,7 @@ def probe_targets(cov: dict, health: dict) -> list:
         state = (health.get(vmid) or {}).get("status")
         if vmid in cov["ignore"] or g["bucket"] not in PROBED or state != "running":
             continue
-        labels = {"kind": g.get("kind", "vm"), "method": g["method"], "bucket": g["bucket"], "state": state,
-                  "vmid": str(vmid)}
+        labels = {"kind": g.get("kind", "vm"), "method": g["method"], "bucket": g["bucket"], "vmid": str(vmid)}
         if (health.get(vmid) or {}).get("node"):  # lets Alertmanager hide guest alerts while their node is down
             labels["proxmox_node"] = health[vmid]["node"]
         hosts.append((g["vm"], g["address"], labels))
