@@ -1,0 +1,15 @@
+---
+# SELinux module so qemu-guest-agent can freeze container data mounts during vzdump:
+# the k3s etcd mount (Q handoff #14) and any VM whose /var/lib/docker is its own
+# disk (same container_var_lib_t label). One host at a time; restarts nothing.
+#
+# Usage (default target is the k3s nodes; name extra hosts with qga_hosts):
+#   ansible-playbook -i <state>/inventories/inventory.yml playbooks/deploy-qga-selinux.yml
+#   ansible-playbook -i <state>/inventories/inventory.yml playbooks/deploy-qga-selinux.yml -e qga_hosts=<docker-vm>
+
+- name: Deploy qga_k3s SELinux module
+  hosts: "{{ qga_hosts | default('k8s_linux') }}"
+  become: true
+  serial: 1
+  roles:
+    - qga_selinux

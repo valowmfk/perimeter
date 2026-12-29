@@ -1,0 +1,43 @@
+---
+# SELinux module qga_k3s: lets qemu-guest-agent reach the k3s etcd mount so vzdump
+# can freeze it (without it the nightly backup of a k3s node runs unfrozen).
+# Directories only — never the virt_qemu_ga_read_nonsecurity_files boolean, which
+# would expose the k3s join token through guest-file-read. Idempotent: skips when
+# qga_k3s is already loaded. Undo: semodule -r qga_k3s
+
+- name: Loaded SELinux modules
+  ansible.builtin.command: semodule -l
+  register: qga_semodules
+  changed_when: false
+
+- name: Build and load qga_k3s
+  # shortcut: matches by name (RHEL 9 semodule -l shows no versions); to change the rules, semodule -r qga_k3s first
+  when: "'qga_k3s' not in qga_semodules.stdout_lines"
+  block:
+    - name: Build dir
+      ansible.builtin.tempfile:
+        state: directory
+        suffix: qga_k3s
+      register: qga_build
+
+    - name: Module source
+      ansible.builtin.copy:
+        src: qga_k3s.te
+        dest: "{{ qga_build.path }}/qga_k3s.te"
+        mode: "0644"
+
+    - name: Compile, package, load
+      ansible.builtin.shell: |
+        set -e
+        checkmodule -M -m -o qga_k3s.mod qga_k3s.te
+        semodule_package -o qga_k3s.pp -m qga_k3s.mod
+        semodule -i qga_k3s.pp
+      args:
+        chdir: "{{ qga_build.path }}"
+
+  always:
+    - name: Remove build dir
+      ansible.builtin.file:
+        path: "{{ qga_build.path }}"
+        state: absent
+      when: qga_build.path is defined

@@ -1,0 +1,13 @@
+module qga_k3s 1.0;
+
+# Let qemu-guest-agent walk into k3s directories so guest-get-fsinfo (statfs) and
+# guest-fsfreeze (open + FIFREEZE ioctl on each mount root) reach the
+# /var/lib/rancher/k3s/server/db mount. DIRECTORIES ONLY: no file read, because the
+# agent also allows guest-file-open/read, and k3s token/cred/tls carry this same label.
+require {
+	type virt_qemu_ga_t;
+	type container_var_lib_t;
+	class dir { search getattr open read ioctl };
+}
+
+allow virt_qemu_ga_t container_var_lib_t:dir { search getattr open read ioctl };
