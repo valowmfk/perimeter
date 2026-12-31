@@ -81,7 +81,7 @@ async def run(alerts: list[dict], group: dict, servers: dict[str, tuple[str, str
             messages=[{"role": "user", "content": ask + _alert_brief(alerts, group)}],
             tools=tools,
             max_iterations=MAX_TOOL_ROUNDS,
-            output_config={"effort": "high"},
+            output_config={"effort": "medium"},  # owner choice: triage runs at medium only
             cache_control={"type": "ephemeral"},
             betas=["server-side-fallback-2026-07-01"],
             fallbacks="default",
