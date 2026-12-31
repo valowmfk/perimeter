@@ -41,7 +41,7 @@ TFVARS_PATH = cfg.TF_LINUX_TFVARS_PATH
 DEFAULT_ENV_FILE = str(ROOT_DIR / "secrets" / "perimeter.enc.env")
 
 # Fallback defaults
-DEFAULT_DATASTORE = "zfs-pool"
+DEFAULT_DATASTORE = "Syno-VM"  # overridden by LINUX_DATASTORE in the env file
 # DNS domain loaded from config at runtime
 
 # ─────────────────────────────

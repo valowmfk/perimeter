@@ -5,9 +5,9 @@ variable "os_type" {
 }
 
 variable "cpu_type" {
-  description = "CPU type to use; 'host' for best performance (requires matching CPUs for live migration)"
+  description = "CPU type. x86-64-v3 is the highest model both Proxmox hosts share (Broadwell + Cascade Lake), so VMs can live-migrate; 'host' is faster but pins the VM to one CPU type. v3 has no RDRAND: give Linux guests a VirtIO RNG (rng0) or rngd fails"
   type        = string
-  default     = "host"
+  default     = "x86-64-v3"
 }
 
 variable "vm_id" {
@@ -37,7 +37,7 @@ variable "template_id" {
 }
 
 variable "datastore_id" {
-  description = "Proxmox storage pool for VM disks (e.g. zfs-pool)"
+  description = "Proxmox storage pool for VM disks (e.g. Syno-VM)"
   type        = string
 }
 

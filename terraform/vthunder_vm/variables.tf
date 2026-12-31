@@ -19,7 +19,7 @@ variable "vthunder_configs" {
     name         = string
     node         = string
     template_id  = number       # VMID of acos template (9005/9006/9007)
-    datastore_id = string       # e.g. \"zfs-pool\"
+    datastore_id = string       # e.g. \"Syno-VM\"
 
     memory  = number          # MB
     cores   = number          # vCPUs

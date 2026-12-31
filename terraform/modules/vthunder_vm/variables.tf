@@ -19,7 +19,7 @@ variable "template_id" {
 }
 
 variable "datastore_id" {
-  description = "Proxmox storage pool for VM disks (e.g. zfs-pool)"
+  description = "Proxmox storage pool for VM disks (e.g. Syno-VM)"
   type        = string
 }
 
@@ -34,9 +34,9 @@ variable "cores" {
 }
 
 variable "cpu_type" {
-  description = "CPU type to use; 'host' for best performance"
+  description = "CPU type. x86-64-v3 is the highest model both Proxmox hosts share, so vThunders can live-migrate; 'host' pins the VM to one CPU type"
   type        = string
-  default     = "host"
+  default     = "x86-64-v3"
 }
 
 variable "disk_size" {

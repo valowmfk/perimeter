@@ -41,7 +41,7 @@ TF_DIR = tf_workspace("vthunder_vm")  # code dir, or its state-dir workspace
 TFVARS_PATH = cfg.TF_VTHUNDER_TFVARS_PATH
 DEFAULT_ENV_FILE = str(ROOT_DIR / "secrets" / "perimeter.enc.env")
 
-DEFAULT_DATASTORE = "zfs-pool"
+DEFAULT_DATASTORE = "Syno-VM"  # overridden by LINUX_DATASTORE in the env file
 DEFAULT_DHCP_PREFIX = ""
 DEFAULT_DHCP_START = 100
 DEFAULT_DHCP_END = 254
@@ -178,7 +178,7 @@ def run_provision_vthunder(
         "name": hostname,
         "node": node,
         "template_id": template_id,
-        "datastore_id": DEFAULT_DATASTORE,
+        "datastore_id": env.get("LINUX_DATASTORE", DEFAULT_DATASTORE),
         "memory": ram_mb or ACOS_DEFAULT_RAM,
         "cores": cpu or ACOS_DEFAULT_CPU,
         "disk_size": disk_gb or ACOS_DEFAULT_DISK,
