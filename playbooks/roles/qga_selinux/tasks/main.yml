@@ -11,9 +11,20 @@
   changed_when: false
   check_mode: false  # read-only; lets --check report the real state
 
+# container_var_lib_t comes from container-selinux (pulled in by k3s / docker), so run this
+# after k3s or docker is installed; before that there is nothing to freeze and the load fails.
+- name: container-selinux installed?
+  ansible.builtin.command: rpm -q container-selinux
+  register: qga_container_selinux
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
 - name: Build and load qga_k3s
   # shortcut: matches by name (RHEL 9 semodule -l shows no versions); to change the rules, semodule -r qga_k3s first
-  when: "'qga_k3s' not in qga_semodules.stdout_lines"
+  when:
+    - "'qga_k3s' not in qga_semodules.stdout_lines"
+    - qga_container_selinux.rc == 0
   block:
     - name: SELinux policy compiler (checkmodule)
       ansible.builtin.dnf:
