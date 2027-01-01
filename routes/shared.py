@@ -320,6 +320,28 @@ def list_proxmox_templates():
     return sorted(templates, key=lambda t: t["name"])
 
 
+
+def resolve_template_id(name: str, template_id) -> tuple:
+    """Return (vmid, error) for the template named `name`, looked up live.
+
+    A template refresh gives the template a new VMID (59000 <-> 58000), so a page
+    loaded before the refresh sends a VMID that is gone. The name wins; the sent
+    VMID is used only when the name doesn't pick exactly one template.
+    """
+    try:
+        template_id = int(template_id)
+    except (TypeError, ValueError):
+        return None, f"template_id must be a number, got {template_id!r}"
+    templates = list_proxmox_templates()
+    if not templates:  # Proxmox unreachable: keep the page's VMID, the clone reports the failure
+        return template_id, None
+    by_name = [t["vmid"] for t in templates if t["name"] == name]
+    if len(by_name) == 1:
+        return by_name[0], None
+    if template_id in {t["vmid"] for t in templates}:
+        return template_id, None
+    return None, f"Template '{name}' (VMID {template_id}) no longer exists on Proxmox; reload the page and pick it again"
+
 def get_node_bridges(node: str = None):
     """Query Proxmox for vmbr* bridges on a node."""
     node = node or cfg.PM_NODE

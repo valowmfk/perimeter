@@ -30,6 +30,7 @@ from .shared import (
     get_vm_health,
     load_vm_track,
     pm_headers,
+    resolve_template_id,
     update_vm_track,
     validate_vm_params,
 )
@@ -111,6 +112,10 @@ def api_create_vm():
     if validation_err:
         return api_error(validation_err)
 
+    template_id, tpl_err = resolve_template_id(template, template_id)
+    if tpl_err:
+        return api_error(tpl_err)
+
     vm_id_int = int(vm_id)
 
     # Dynamic VMID check against Proxmox (covers templates + running VMs)
@@ -129,7 +134,7 @@ def api_create_vm():
         hostname=hostname, ip=ip, vm_id=vm_id_int, template=template,
         cpu=cpu or 2, ram=ram or 4096, disk=disk or 32, node=node,
         vm_type=vm_type, acos_version=acos_version, bridges=bridges,
-        template_id=int(template_id) if template_id else 0,
+        template_id=template_id,
         include_dotfiles=include_dotfiles,
     )
 
@@ -467,6 +472,10 @@ def api_fleet_deploy():
         validation_err = validate_vm_params(vm)
         if validation_err:
             return api_error(f"VM #{i+1} ({hostname}): {validation_err}")
+
+        vm["template_id"], tpl_err = resolve_template_id(vm.get("template", ""), template_id)
+        if tpl_err:
+            return api_error(f"VM #{i+1} ({hostname}): {tpl_err}")
 
         # Check VMID availability
         available, reason = _check_vmid_available(int(vm_id))

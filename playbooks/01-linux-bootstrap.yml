@@ -94,6 +94,12 @@
         state: started
       when: ansible_pkg_mgr == "dnf"
 
+    # Lets the agent freeze k3s etcd / docker data mounts during vzdump (role header says why).
+    - name: SELinux module qga_k3s (guest agent can freeze container mounts)
+      include_role:
+        name: qga_selinux
+      when: ansible_selinux.status | default('disabled') == 'enabled'
+
 # =====================================================================
 # 3. Configure NTP (Chrony Cross-Distro Configuration)
 # =====================================================================
