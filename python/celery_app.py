@@ -47,10 +47,6 @@ celery.conf.beat_schedule = {
         "task": "perimeter.alertmanager_heartbeat_check",
         "schedule": 60.0,
     },
-    "brief-notify-check": {
-        "task": "perimeter.brief_notify_check",
-        "schedule": 300.0,
-    },
     "drift-check": {
         "task": "perimeter.drift_check",
         "schedule": 900.0,

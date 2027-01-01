@@ -220,11 +220,8 @@ class Config:
     DISCORD_WEBHOOK_URL: str = field(
         default_factory=lambda: os.getenv("PERIMETER_DISCORD_WEBHOOK_URL", "")
     )
-    # qbrain's state dir (read-only to Perimeter) and the URL Discord messages link back to.
-    QBRAIN_DIR: Path = field(
-        default_factory=lambda: Path(os.getenv("PERIMETER_QBRAIN_DIR", "/var/lib/qbrain"))
-    )
-    BASE_URL: str = field(default_factory=lambda: os.getenv("PERIMETER_BASE_URL", "").rstrip("/"))
+    # The cluster's qbrain API (Brief page). Its token is a systemd credential, not an env var.
+    BRIEF_API_URL: str = field(default_factory=lambda: os.getenv("PERIMETER_BRIEF_API_URL", "").rstrip("/"))
 
     # ── Certificates ────────────────────────────────────────────
     CERTBOT_EMAIL: str = field(

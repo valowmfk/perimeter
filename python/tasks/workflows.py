@@ -470,17 +470,6 @@ def drift_check():
     return drift.check()
 
 
-@celery.task(name="perimeter.brief_notify_check")
-def brief_notify_check():
-    """Beat tick (5 min): post qbrain's digest to Discord when a new brief needs
-    attention, a run failed, or no brief arrived for 26h. No-op unless the Brief
-    feature and the Discord webhook are both set."""
-    if not (cfg.FEATURES.get("brief") and cfg.DISCORD_WEBHOOK_URL):
-        return {"skipped": "not configured"}
-    from helpers import brief
-    return brief.evaluate_and_notify()
-
-
 # ── Template Refresh ─────────────────────────────────────
 
 @celery.task(bind=True, name="perimeter.refresh_template")

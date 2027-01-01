@@ -1,5 +1,6 @@
-// Brief page — qbrain's read-only daily brief (/api/brief/*). Every number in a brief
-// comes from qbrain's collector; this page only renders it and can start a new run.
+// Brief page — qbrain's read-only daily brief (/api/brief/*, proxied to the cluster's qbrain API).
+// Every number comes from qbrain's collector; this page only renders it and can start a new run.
+// If the API is down the page says so; there is no local fallback (it would hide the failure).
 import { appendLogLine, escapeHtml, showToast } from '../utils/dom.js';
 import { withBusy } from '../utils/busy.js';
 
@@ -103,11 +104,17 @@ export function loadBrief() {
     getJson('/api/brief/latest')
         .then(d => { _shown = d.generated_at; render(d, true); })
         .catch(e => {
-            $('briefDot').className = 'status-dot idle';
-            $('briefHeadline').textContent = 'No brief yet';
-            $('briefMeta').textContent = e.message;
+            $('briefDot').className = 'status-dot err';
+            $('briefStatus').textContent = 'Unavailable';
+            $('briefHeadline').textContent = 'Brief unavailable';
+            $('briefMeta').textContent = '';
+            $('briefError').hidden = false;
+            $('briefError').textContent = e.message;
+            $('briefAttention').innerHTML = '';
+            $('briefSections').hidden = true;
         });
-    getJson('/api/brief/history').then(renderHistory).catch(() => {});
+    getJson('/api/brief/history').then(renderHistory)
+        .catch(e => { $('briefHistory').innerHTML = `<tr><td colspan="4">History unavailable: ${escapeHtml(e.message)}</td></tr>`; });
     getJson('/api/handoffs').then(renderHandoffs).catch(() => {});
 }
 
@@ -125,13 +132,13 @@ export function runBrief() {
     $('briefStatus').textContent = 'Running…';
     appendLogLine('[BRIEF] Starting qbrain (collect, diff, one model call; ~40-60s)...');
     fetch('/api/brief/run', { method: 'POST' })
-        .then(r => r.json().then(d => { if (!r.ok) throw new Error(d.error || `HTTP ${r.status}`); }))
+        .then(r => r.json().then(d => { if (!r.ok) throw Object.assign(new Error(d.error || `HTTP ${r.status}`), { status: r.status }); }))
         .then(() => {
             showToast('qbrain started (~40s)');
             let tries = 0;
             const finish = (d) => {
                 clearInterval(poll); done(); loadBrief();
-                if (!d) { appendLogLine('[ERROR] [BRIEF] No new brief after 5 min; check: journalctl -u qbrain.service'); return; }
+                if (!d) { appendLogLine('[ERROR] [BRIEF] No new brief after 5 min; check the qbrain job in the cluster'); return; }
                 const b = d.brief || {};
                 if (!d.ok) { appendLogLine(`[ERROR] [BRIEF] qbrain run failed: ${d.error || 'unknown error'}`); return; }
                 appendLogLine(`[OK] [BRIEF] Done in ${Math.round((Date.now() - t0) / 1000)}s: ${b.status}, ${(b.attention || []).length} attention item(s)`);
@@ -147,5 +154,15 @@ export function runBrief() {
                 }).catch(() => { if (tries > 60) finish(null); });
             }, 5000);
         })
-        .catch(e => { done(); appendLogLine(`[ERROR] [BRIEF] Could not start qbrain: ${e.message}`); showToast(`Run failed: ${e.message}`); loadBrief(); });
+        .catch(e => {
+            done();
+            if (e.status === 409 || e.status === 429) {  // not failures: already running / used < 15 min ago
+                appendLogLine(`[INFO] [BRIEF] ${e.message}`);
+                showToast(e.message);
+            } else {
+                appendLogLine(`[ERROR] [BRIEF] Could not start qbrain: ${e.message}`);
+                showToast(`Run failed: ${e.message}`);
+            }
+            loadBrief();
+        });
 }
