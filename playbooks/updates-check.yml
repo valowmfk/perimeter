@@ -17,7 +17,8 @@
   become: false
 
   vars:
-    status_dir: "{{ playbook_dir }}/../state/node_update_status"
+    # Same rule as config.py STATE_DIR: installs keep state in PERIMETER_STATE_DIR, not the (root-owned) code tree.
+    status_dir: "{{ lookup('env', 'PERIMETER_STATE_DIR') | default(playbook_dir ~ '/..', true) }}/state/node_update_status"
 
   tasks:
     - name: Ensure controller status dir exists
