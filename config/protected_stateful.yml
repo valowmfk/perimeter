@@ -14,7 +14,7 @@
 #            Perimeter's surface only; a direct GitHub merge sails past it.
 #
 # Editing: this file ships dev -> public -> prod with the release. Edit it in
-# ~/automation-demo and deploy; a prod-local hand-edit is clobbered by the
+# the dev repo and deploy; a prod-local hand-edit is clobbered by the
 # git reset. Adding a workload is a config change, NO code change. A missing,
 # empty, or unparseable file disables the guard entirely (everything behaves as
 # it did before this feature) — fail-open on config, fail-safe on classify.

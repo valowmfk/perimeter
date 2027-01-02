@@ -17,12 +17,15 @@
 
     # Extract base domain for directory structure (e.g., www.klouda.work -> klouda.work)
     base_domain: "{{ domain.split('.')[-2:] | join('.') }}"
-    cert_source_dir: "/home/mklouda/automation-demo/certificates/{{ base_domain }}/live/[[ domain ]]"
+    # Same paths as deploy-cert-vthunder.yml: code in PERIMETER_ROOT, certs in the state dir
+    perimeter_root: "{{ lookup('env', 'PERIMETER_ROOT') | default('/opt/perimeter', true) }}"
+    perimeter_state: "{{ lookup('env', 'PERIMETER_STATE_DIR') | default('/var/lib/perimeter', true) }}"
+    cert_source_dir: "{{ perimeter_state }}/certificates/{{ base_domain }}/live/[[ domain ]]"
 
     # vThunder connection details
     vthunder_host: "[[ vthunder_host ]]"
     vthunder_username: "admin"
-    vthunder_password: "{{ lookup('pipe', '/home/mklouda/automation-demo/scripts/get-secret.sh VTH_ADMIN_PASS') }}"
+    vthunder_password: "{{ lookup('pipe', perimeter_root ~ '/scripts/get-secret.sh VTH_ADMIN_PASS') }}"
     vthunder_port: 443
 
     # Partition
@@ -31,7 +34,7 @@
   tasks:
     - name: Upload certificate and key to vThunder
       command: >
-        python3 /home/mklouda/automation-demo/python/helpers/upload_cert_to_vthunder.py
+        python3 {{ perimeter_root }}/python/helpers/upload_cert_to_vthunder.py
         --host "{{ vthunder_host }}"
         --port "{{ vthunder_port }}"
         --username "{{ vthunder_username }}"
